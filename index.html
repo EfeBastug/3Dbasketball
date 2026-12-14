@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#14233b" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>Basket Düello 3D</title>
+  </head>
+  <body class="demo">
+    <div id="app">
+      <div id="viewport">
+        <canvas id="gl"></canvas>
+        <canvas id="overlay"></canvas>
+      </div>
+
+      <!-- Top Scoreboard & Controls -->
+      <header id="hud">
+        <div id="scores" class="scores"></div>
+        <div class="center-pills">
+          <div id="mode-pill" class="mode-pill">SAHA</div>
+          <div id="court-pill" class="court-pill"></div>
+        </div>
+        <div class="top-tools">
+          <button id="lang-btn" class="tool-btn" type="button" aria-label="Language">TR</button>
+          <button id="sound-btn" class="tool-btn" type="button" aria-label="Sound">SES</button>
+          <button id="reset-btn" class="tool-btn" type="button" aria-label="Menu">☰</button>
+        </div>
+      </header>
+
+      <!-- Active Power-Up Status Bar -->
+      <div id="powerup-hud" class="powerup-hud"></div>
+
+      <!-- Dynamic Hint / Toast Banner -->
+      <div id="hint" class="hint"></div>
+
+      <!-- Left Controls: Stamina Bar + Joystick + Sprint Hold Button -->
+      <div id="left-controls" class="left-controls">
+        <div id="stamina-wrap" class="stamina-wrap">
+          <span id="stamina-label" class="stamina-label">ENERJİ</span>
+          <div class="stamina-track">
+            <div id="stamina-fill" class="stamina-fill"></div>
+          </div>
+        </div>
+        <div class="left-row">
+          <div id="joy" class="joy" aria-label="Move Joystick">
+            <div class="joy-ring"></div>
+            <div id="knob" class="joy-knob"></div>
+          </div>
+          <button id="sprint-btn" class="sprint-btn" type="button">
+            <span class="sprint-ico">💨</span>
+            <span id="sprint-label" class="sprint-label">KOŞ</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Controls: SHOOT, HUNT, SLAP (Empty hand only, 10s CD) -->
+      <div id="actions" class="actions">
+        <button id="slap-btn" class="act-btn act-slap" type="button">
+          <span class="act-ico">👋</span>
+          <span class="act-label">TOKAT</span>
+          <span id="slap-sub" class="act-sub">Q</span>
+        </button>
+        <button id="shoot-btn" class="act-btn act-shoot" type="button">
+          <span class="act-label">BASKET</span>
+          <span class="act-sub">+2</span>
+        </button>
+        <button id="hunt-btn" class="act-btn act-hunt" type="button">
+          <span class="act-label">AVLA</span>
+          <span class="act-sub">+1</span>
+        </button>
+      </div>
+
+      <!-- Flight Maneuvers Bar -->
+      <div id="skills" class="skills">
+        <button id="skill-boost-btn" class="skill-btn skill-boost" type="button"></button>
+        <button id="skill-brake-btn" class="skill-btn skill-brake" type="button"></button>
+        <span id="charges" class="charges"></span>
+      </div>
+
+      <!-- Start / Customization / Multiplayer Lobby Modal -->
+      <section id="intro" class="modal-card intro-card">
+        <div class="intro-top">
+          <span class="badge">3D ONLINE EDITION</span>
+          <button id="intro-lang-btn" class="lang-switch" type="button">TR → EN</button>
+        </div>
+        <h1 id="intro-title">BASKET DÜELLO 3D</h1>
+        <p id="intro-tagline" class="tagline"></p>
+
+        <!-- Menu Navigation Tabs -->
+        <div id="menu-tabs" class="menu-tabs">
+          <button type="button" data-tab="solo" class="active"></button>
+          <button type="button" data-tab="multi"></button>
+          <button type="button" data-tab="customize"></button>
+        </div>
+
+        <!-- TAB 1: SOLO VS BOTS -->
+        <div id="panel-solo" class="tab-panel active">
+          <div class="picker-row">
+            <span id="picker-label" class="picker-label"></span>
+            <div id="player-picker" class="picker-btns">
+              <button type="button" data-count="2">2P</button>
+              <button type="button" data-count="3" class="active">3P</button>
+              <button type="button" data-count="4">4P</button>
+            </div>
+          </div>
+
+          <div id="intro-rules" class="rules-grid"></div>
+          <p id="court-random-note" class="random-note"></p>
+          <button id="start-btn" class="start-btn" type="button">OYUNA BAŞLA</button>
+        </div>
+
+        <!-- TAB 2: ONLINE MULTIPLAYER ROOMS & LOBBY -->
+        <div id="panel-multi" class="tab-panel">
+          <div id="net-status" class="net-status"></div>
+
+          <!-- Room Browser View -->
+          <div id="multi-browser">
+            <div class="room-create-row">
+              <button id="create-room-btn" class="start-btn compact-btn" type="button"></button>
+            </div>
+            <div class="room-join-row">
+              <input
+                id="room-code-input"
+                class="text-input code-input"
+                type="text"
+                maxlength="6"
+                autocomplete="off"
+              />
+              <button id="join-room-btn" class="secondary-btn" type="button"></button>
+            </div>
+            <div class="rooms-header">
+              <span id="public-rooms-title"></span>
+              <button id="refresh-rooms-btn" class="mini-btn" type="button"></button>
+            </div>
+            <div id="public-rooms-list" class="rooms-list"></div>
+          </div>
+
+          <!-- Active Room Lobby View -->
+          <div id="multi-lobby" style="display: none">
+            <div class="lobby-banner">
+              <div>
+                <div id="lobby-code-label" class="small-label"></div>
+                <div id="lobby-code-val" class="lobby-code">----</div>
+              </div>
+              <button id="copy-code-btn" class="secondary-btn" type="button"></button>
+            </div>
+
+            <div id="lobby-players" class="lobby-players"></div>
+
+            <label id="fill-bots-row" class="checkbox-row">
+              <input id="fill-bots-check" type="checkbox" checked />
+              <span id="fill-bots-label"></span>
+            </label>
+
+            <div class="lobby-actions">
+              <button id="leave-room-btn" class="ghost-btn" type="button"></button>
+              <button id="start-room-btn" class="start-btn compact-btn" type="button"></button>
+            </div>
+            <div id="lobby-wait-msg" class="wait-msg"></div>
+          </div>
+        </div>
+
+        <!-- TAB 3: USERNAME + CHARACTER & BALL SKINS -->
+        <div id="panel-customize" class="tab-panel">
+          <div class="field-block">
+            <label id="username-label" class="field-label" for="username-input"></label>
+            <input
+              id="username-input"
+              class="text-input"
+              type="text"
+              maxlength="14"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="field-block">
+            <div id="char-skin-label" class="field-label"></div>
+            <div id="char-skin-grid" class="skin-grid"></div>
+          </div>
+
+          <div class="field-block">
+            <div id="ball-skin-label" class="field-label"></div>
+            <div id="ball-skin-grid" class="skin-grid"></div>
+          </div>
+
+          <details class="server-config">
+            <summary>Server URL (Android / Custom)</summary>
+            <div class="room-join-row" style="margin-top: 6px">
+              <input
+                id="server-url-input"
+                class="text-input"
+                type="text"
+                placeholder="https://your-app.up.railway.app"
+              />
+              <button id="save-server-btn" class="mini-btn" type="button">OK</button>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <!-- Victory / Game Over Modal -->
+      <section id="result" class="modal-card result-card">
+        <div id="result-crown" class="result-crown">🏆</div>
+        <h2 id="result-title"></h2>
+        <div id="result-scores" class="result-scores"></div>
+        <div class="result-btns">
+          <button id="replay-btn" class="start-btn" type="button">TEKRAR OYNA</button>
+          <button id="menu-btn" class="ghost-btn" type="button">MENÜ</button>
+        </div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

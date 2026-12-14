@@ -1,0 +1,10 @@
+{
+  "name": "Basket Düello 3D",
+  "short_name": "Basket Düello",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#14233b",
+  "theme_color": "#14233b",
+  "description": "Stylized 3D 2-4 player arcade basketball duel with mid-air hunting, funny physics, and power-ups."
+}
