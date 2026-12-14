@@ -12,12 +12,33 @@ export type PowerUpType = 'freeze' | 'lightning' | 'halo';
 export type PowerUpZone = 'ground' | 'air';
 
 export type CharacterSkinId = 'street' | 'chill' | 'mint' | 'cyber' | 'fisher' | 'king';
+export type HatStyle = 'none' | 'headband' | 'beanie' | 'cap' | 'bucket' | 'crown';
+export type VisorStyle = 'none' | 'sport' | 'cyber' | 'shades';
+
+export interface CharacterAppearance {
+  hat: HatStyle;
+  hatColor: string;
+  visor: VisorStyle;
+  visorColor: string;
+  skinColor: string;
+  shirtColor: string;
+  shortsColor: string;
+  shoesColor: string;
+}
+
+export interface SavedCustomLook {
+  id: string;
+  name: string;
+  appearance: CharacterAppearance;
+}
+
 export type BallSkinId = 'classic' | 'neon' | 'galaxy' | 'gold' | 'melon' | 'beach';
 export type CourtThemeId = 'rooftop' | 'island' | 'cyber' | 'moon';
 
 export interface PlayerProfile {
   name: string;
   charSkin: CharacterSkinId;
+  appearance: CharacterAppearance;
   ballSkin: BallSkinId;
 }
 
@@ -38,12 +59,11 @@ export interface PlayerState {
   name: string;
   isBot: boolean;
   charSkin: CharacterSkinId;
+  appearance: CharacterAppearance;
   ballSkin: BallSkinId;
 
   p: Vec3;
-  /** Elastic impulse velocity for funny bump / bonk / slap knockback physics */
   knockVel: Vec3;
-  /** Visual movement velocity for facing & procedural animations */
   moveVel: Vec3;
   heading: number;
   speed: number;
@@ -56,10 +76,9 @@ export interface PlayerState {
   staminaExhausted: boolean;
   staminaRegenDelay: number;
 
-  // Slap ability (empty hand only, 10s cooldown!)
+  // Slap ability (empty hand only, 10s cooldown)
   slapCooldown: number;
   slapAnimTimer: number;
-  /** Brief pickup lockout after getting slapped so victim drops ball cleanly */
   pickupLockTimer: number;
 
   // Funny "friendslop" physics state
@@ -102,7 +121,6 @@ export interface BallEntity {
   valid: boolean;
   trail: Vec3[];
 
-  // Steering & flight maneuvers
   steerRemaining: number;
   boostUsed: boolean;
   boostTime: number;
@@ -112,12 +130,10 @@ export interface BallEntity {
   huntTurboTime: number;
   nextSkill: number;
 
-  // Power-ups active on this flying ball
   lightningTimer: number;
   haloTimer: number;
   frozenTimer: number;
 
-  // Visual juice
   squash: number;
   squashVel: number;
 }
@@ -170,7 +186,6 @@ export interface InputState {
   keys: Record<string, boolean>;
 }
 
-/** Compact network snapshot broadcast from authoritative server to clients */
 export interface EngineSnapshot {
   courtTheme: CourtThemeId;
   winner: number | null;

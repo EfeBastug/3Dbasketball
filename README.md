@@ -39,9 +39,10 @@ This repo serves **both** the web game (`dist/`) and the multiplayer WebSocket s
 ### Option A: Railway (Easiest — 2 minutes)
 1. Push this folder to a GitHub repository.
 2. Go to [railway.app](https://railway.app) → **New Project** → **Deploy from GitHub repo** → select your repo.
-3. Railway automatically detects [railway.json](railway.json) and [Dockerfile](Dockerfile), builds the app, and starts it.
-4. In your Railway service → **Settings → Networking → Generate Domain**.
-5. Share that `https://your-app.up.railway.app` link with friends! WebSockets (`wss://`) work automatically on the same domain.
+3. Railway automatically detects [railway.json](railway.json) and [Dockerfile](Dockerfile), builds the app, and starts it. Every future `git push` automatically rebuilds & redeploys!
+4. **Lower Ping Tip:** In Railway → Service **Settings → Deploy → Region**, choose the region closest to your players (e.g., **EU West / Amsterdam** for Europe & Turkey instead of the default US West).
+5. In your Railway service → **Settings → Networking → Generate Domain**.
+6. Share that `https://your-app.up.railway.app` link with friends! WebSockets (`wss://`) work automatically on the same domain.
 
 ### Option B: Fly.io (CLI deploy, global regions)
 1. Install `flyctl` and sign in:

@@ -1,6 +1,7 @@
 import type {
   BallEntity,
   BallSkinId,
+  CharacterAppearance,
   CharacterSkinId,
   CourtThemeId,
   EngineSnapshot,
@@ -13,12 +14,15 @@ import type {
   Vec3,
 } from '../types';
 import {
+  cloneAppearance,
   COURT,
   DEFAULT_SLOT_BALLS,
   DEFAULT_SLOT_SKINS,
+  getPresetAppearance,
   getSpawnPositions,
   POWERUP_TYPES,
   randomCourtTheme,
+  sanitizeAppearance,
   TUNING,
 } from './constants';
 
@@ -39,6 +43,7 @@ export interface PlayerSlotConfig {
   name: string;
   isBot: boolean;
   charSkin: CharacterSkinId;
+  appearance?: CharacterAppearance;
   ballSkin: BallSkinId;
 }
 
@@ -56,6 +61,7 @@ export class GameEngine {
   powerUps: PowerUpItem[] = [];
   winner: number | null = null;
   demo = true;
+  previewPosePlayer0 = false;
   multiHuman = false;
   courtTheme: CourtThemeId = 'rooftop';
 
@@ -96,7 +102,12 @@ export class GameEngine {
   reset(
     countOrConfig: number | MatchConfig = this.playerCount,
     demo = false,
-    userProfile?: { name?: string; charSkin?: CharacterSkinId; ballSkin?: BallSkinId }
+    userProfile?: {
+      name?: string;
+      charSkin?: CharacterSkinId;
+      appearance?: CharacterAppearance;
+      ballSkin?: BallSkinId;
+    }
   ): void {
     let slots: PlayerSlotConfig[];
     let isDemo = demo;
@@ -105,18 +116,25 @@ export class GameEngine {
 
     if (typeof countOrConfig === 'number') {
       const count = clamp(Math.round(countOrConfig), 2, 4);
-      slots = Array.from({ length: count }, (_, i) => ({
-        name: i === 0 ? userProfile?.name || 'SEN' : `BOT ${i}`,
-        isBot: i !== 0 || demo,
-        charSkin:
+      slots = Array.from({ length: count }, (_, i) => {
+        const skin =
           i === 0 && userProfile?.charSkin
             ? userProfile.charSkin
-            : DEFAULT_SLOT_SKINS[i % DEFAULT_SLOT_SKINS.length],
-        ballSkin:
-          i === 0 && userProfile?.ballSkin
-            ? userProfile.ballSkin
-            : DEFAULT_SLOT_BALLS[i % DEFAULT_SLOT_BALLS.length],
-      }));
+            : DEFAULT_SLOT_SKINS[i % DEFAULT_SLOT_SKINS.length];
+        return {
+          name: i === 0 ? userProfile?.name || 'SEN' : `BOT ${i}`,
+          isBot: i !== 0 || demo,
+          charSkin: skin,
+          appearance:
+            i === 0 && userProfile?.appearance
+              ? sanitizeAppearance(userProfile.appearance, skin)
+              : getPresetAppearance(skin),
+          ballSkin:
+            i === 0 && userProfile?.ballSkin
+              ? userProfile.ballSkin
+              : DEFAULT_SLOT_BALLS[i % DEFAULT_SLOT_BALLS.length],
+        };
+      });
       theme = randomCourtTheme(this.courtTheme);
     } else {
       slots = countOrConfig.slots.slice(0, 4);
@@ -144,11 +162,15 @@ export class GameEngine {
     const spawns = getSpawnPositions(this.playerCount);
     this.players = spawns.map((pos, i) => {
       const cfg = slots[i];
+      const charSkin = cfg?.charSkin ?? DEFAULT_SLOT_SKINS[i % DEFAULT_SLOT_SKINS.length];
       return {
         id: i,
         name: cfg?.name || (i === 0 ? 'Player 1' : `BOT ${i}`),
         isBot: cfg ? cfg.isBot : i !== 0,
-        charSkin: cfg?.charSkin ?? DEFAULT_SLOT_SKINS[i % DEFAULT_SLOT_SKINS.length],
+        charSkin,
+        appearance: cfg?.appearance
+          ? cloneAppearance(cfg.appearance)
+          : getPresetAppearance(charSkin),
         ballSkin: cfg?.ballSkin ?? DEFAULT_SLOT_BALLS[i % DEFAULT_SLOT_BALLS.length],
         p: { ...pos },
         knockVel: v3(),
@@ -219,12 +241,18 @@ export class GameEngine {
     }
   }
 
-  /** Update player 0's live skin/name in demo preview without restarting positions */
-  applyPreviewProfile(name: string, charSkin: CharacterSkinId, ballSkin: BallSkinId): void {
+  /** Update player 0's live appearance/skin/name in demo preview without restarting positions */
+  applyPreviewProfile(
+    name: string,
+    charSkin: CharacterSkinId,
+    appearance: CharacterAppearance,
+    ballSkin: BallSkinId
+  ): void {
     const p0 = this.players[0];
     if (!p0) return;
     p0.name = name;
     p0.charSkin = charSkin;
+    p0.appearance = cloneAppearance(appearance);
     p0.ballSkin = ballSkin;
     const b0 = this.balls[0];
     if (b0 && (b0.owner === 0 || b0.lastOwner === 0)) {
@@ -266,6 +294,31 @@ export class GameEngine {
     this.demo = false;
     this.multiHuman = true;
     while (this.playerBanks.length < this.playerCount) this.playerBanks.push(0);
+  }
+
+  /** Smoothly extrapolate online player & ball motion between server snapshots for silky 60fps rendering */
+  extrapolateVisual(dt: number): void {
+    const safeDt = Math.min(0.032, Math.max(0, dt));
+    for (const p of this.players) {
+      if (p.frozenTimer <= 0) {
+        p.p.x = clamp(p.p.x + (p.moveVel.x + p.knockVel.x) * safeDt, COURT.minX + 0.6, COURT.maxX - 0.6);
+        p.p.z = clamp(p.p.z + (p.moveVel.z + p.knockVel.z) * safeDt, COURT.minZ + 0.9, COURT.maxZ - 0.8);
+        p.walkPhase += safeDt * (2.6 + p.speed * 1.18);
+      }
+    }
+    for (const b of this.balls) {
+      if (b.state === 'air') {
+        const powerMult =
+          (b.lightningTimer > 0 ? TUNING.lightningAirMult : 1) *
+          (b.frozenTimer > 0 ? TUNING.freezeAirSpeedFactor : 1);
+        b.p.x = clamp(b.p.x + b.v.x * safeDt * powerMult, COURT.minX, COURT.maxX);
+        b.p.z = clamp(b.p.z + b.v.z * safeDt * powerMult, COURT.minZ, COURT.maxZ);
+      } else if (b.state === 'loose') {
+        b.p.x = clamp(b.p.x + b.v.x * safeDt, COURT.minX + b.r, COURT.maxX - b.r);
+        b.p.z = clamp(b.p.z + b.v.z * safeDt, COURT.minZ + b.r, COURT.maxZ - b.r);
+        b.p.y = Math.max(b.r, b.p.y + b.v.y * safeDt);
+      }
+    }
   }
 
   drainEvents(): GameEvent[] {
@@ -738,6 +791,17 @@ export class GameEngine {
 
     // 2. Drive human players & AI bots
     for (const p of this.players) {
+      if (this.demo && this.previewPosePlayer0 && p.id === 0) {
+        // Hold Player 0 posing upright toward the closeup customizer camera!
+        p.moveVel.x = 0;
+        p.moveVel.z = 0;
+        p.knockVel.x = 0;
+        p.knockVel.z = 0;
+        p.heading = 0;
+        p.flopTimer = 0;
+        p.frozenTimer = 0;
+        continue;
+      }
       if (this.demo || p.isBot) {
         this.updateSingleBot(p.id, dt);
       } else {

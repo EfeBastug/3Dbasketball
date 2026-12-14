@@ -8,6 +8,7 @@ import type { EngineSnapshot, PlayerProfile } from '../types';
 
 export interface NetCallbacks {
   onStatusChange: (status: 'disconnected' | 'connecting' | 'connected') => void;
+  onPing?: (rttMs: number) => void;
   onRooms: (rooms: RoomSummary[]) => void;
   onLobby: (lobby: LobbyState, yourSlot: number) => void;
   onMatchStart: (lobby: LobbyState, yourSlot: number, snapshot: EngineSnapshot) => void;
@@ -59,7 +60,9 @@ export function saveServerUrl(url: string): void {
 export class MultiplayerClient {
   private ws: WebSocket | null = null;
   private cb: NetCallbacks;
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
   clientId: string | null = null;
+  pingMs: number | null = null;
   status: 'disconnected' | 'connecting' | 'connected' = 'disconnected';
 
   constructor(cb: NetCallbacks) {
@@ -67,7 +70,10 @@ export class MultiplayerClient {
   }
 
   connect(customUrl?: string): void {
-    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+    if (
+      this.ws &&
+      (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)
+    ) {
       return;
     }
     const url = resolveWsUrl(customUrl);
@@ -78,12 +84,17 @@ export class MultiplayerClient {
 
       ws.onopen = () => {
         this.setStatus('connected');
+        this.startPingLoop();
       };
 
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(String(ev.data)) as ServerMessage;
-          if (msg.type === 'welcome') {
+          if (msg.type === 'pong') {
+            const rtt = Math.max(1, Math.round(performance.now() - msg.t));
+            this.pingMs = this.pingMs === null ? rtt : Math.round(this.pingMs * 0.65 + rtt * 0.35);
+            this.cb.onPing?.(this.pingMs);
+          } else if (msg.type === 'welcome') {
             this.clientId = msg.clientId;
             this.cb.onRooms(msg.rooms);
           } else if (msg.type === 'rooms') {
@@ -98,19 +109,23 @@ export class MultiplayerClient {
             this.cb.onError(msg.message);
           }
         } catch {
-          // ignore malformed messages
+          // ignore
         }
       };
 
       ws.onclose = () => {
         if (this.ws === ws) {
+          this.stopPingLoop();
           this.ws = null;
+          this.pingMs = null;
           this.setStatus('disconnected');
         }
       };
 
       ws.onerror = () => {
         if (this.ws === ws) {
+          this.stopPingLoop();
+          this.pingMs = null;
           this.setStatus('disconnected');
         }
       };
@@ -120,11 +135,28 @@ export class MultiplayerClient {
   }
 
   disconnect(): void {
+    this.stopPingLoop();
     if (this.ws) {
       this.ws.close();
       this.ws = null;
     }
+    this.pingMs = null;
     this.setStatus('disconnected');
+  }
+
+  private startPingLoop(): void {
+    this.stopPingLoop();
+    this.send({ type: 'ping', t: performance.now() });
+    this.pingTimer = setInterval(() => {
+      this.send({ type: 'ping', t: performance.now() });
+    }, 2000);
+  }
+
+  private stopPingLoop(): void {
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
   }
 
   private setStatus(s: 'disconnected' | 'connecting' | 'connected'): void {

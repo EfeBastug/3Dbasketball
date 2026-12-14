@@ -25,7 +25,10 @@
         <div id="scores" class="scores"></div>
         <div class="center-pills">
           <div id="mode-pill" class="mode-pill">SAHA</div>
-          <div id="court-pill" class="court-pill"></div>
+          <div class="sub-pills">
+            <div id="court-pill" class="court-pill"></div>
+            <div id="ping-pill" class="ping-pill" style="display: none"></div>
+          </div>
         </div>
         <div class="top-tools">
           <button id="lang-btn" class="tool-btn" type="button" aria-label="Language">TR</button>
@@ -167,7 +170,7 @@
           </div>
         </div>
 
-        <!-- TAB 3: USERNAME + CHARACTER & BALL SKINS -->
+        <!-- TAB 3: USERNAME + MODULAR CHARACTER CUSTOMIZER + SAVED LOOKS + BALL SKINS -->
         <div id="panel-customize" class="tab-panel">
           <div class="field-block">
             <label id="username-label" class="field-label" for="username-input"></label>
@@ -181,11 +184,56 @@
           </div>
 
           <div class="field-block">
-            <div id="char-skin-label" class="field-label"></div>
-            <div id="char-skin-grid" class="skin-grid"></div>
+            <div id="presets-saved-label" class="field-label"></div>
+            <div id="char-skin-grid" class="preset-strip"></div>
+            <div class="save-look-row">
+              <input
+                id="save-look-input"
+                class="text-input compact-input"
+                type="text"
+                maxlength="14"
+                autocomplete="off"
+              />
+              <button id="save-look-btn" class="secondary-btn" type="button"></button>
+            </div>
           </div>
 
-          <div class="field-block">
+          <!-- Individual Modular Character Parts -->
+          <div class="parts-builder">
+            <div class="part-row">
+              <span id="part-hat-label" class="part-name"></span>
+              <div id="hat-style-pills" class="style-pills"></div>
+              <div id="hat-color-row" class="color-row"></div>
+            </div>
+
+            <div class="part-row">
+              <span id="part-visor-label" class="part-name"></span>
+              <div id="visor-style-pills" class="style-pills"></div>
+              <div id="visor-color-row" class="color-row"></div>
+            </div>
+
+            <div class="part-row">
+              <span id="part-skin-label" class="part-name"></span>
+              <div id="skin-color-row" class="color-row"></div>
+            </div>
+
+            <div class="part-row">
+              <span id="part-shirt-label" class="part-name"></span>
+              <div id="shirt-color-row" class="color-row"></div>
+            </div>
+
+            <div class="part-row">
+              <span id="part-shorts-label" class="part-name"></span>
+              <div id="shorts-color-row" class="color-row"></div>
+            </div>
+
+            <div class="part-row">
+              <span id="part-shoes-label" class="part-name"></span>
+              <div id="shoes-color-row" class="color-row"></div>
+            </div>
+          </div>
+
+          <div class="field-block" style="margin-top: 10px">
             <div id="ball-skin-label" class="field-label"></div>
             <div id="ball-skin-grid" class="skin-grid"></div>
           </div>

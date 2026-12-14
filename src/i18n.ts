@@ -1,4 +1,12 @@
-import type { BallSkinId, CharacterSkinId, CourtThemeId, Lang, PowerUpType } from './types';
+import type {
+  BallSkinId,
+  CharacterSkinId,
+  CourtThemeId,
+  HatStyle,
+  Lang,
+  PowerUpType,
+  VisorStyle,
+} from './types';
 
 export interface Strings {
   title: string;
@@ -57,6 +65,18 @@ export interface Strings {
   courtNames: Record<CourtThemeId, string>;
   charSkinNames: Record<CharacterSkinId, string>;
   ballSkinNames: Record<BallSkinId, string>;
+  hatNames: Record<HatStyle, string>;
+  visorNames: Record<VisorStyle, string>;
+  presetsAndSavedLabel: string;
+  saveLookBtn: string;
+  saveLookPlaceholder: string;
+  partHat: string;
+  partVisor: string;
+  partSkin: string;
+  partShirt: string;
+  partShorts: string;
+  partShoes: string;
+  savedTag: string;
   // Menu / Customization / Multiplayer Lobby
   tabSolo: string;
   tabMulti: string;
@@ -172,6 +192,30 @@ const TR: Strings = {
     melon: 'Karpuz',
     beach: 'Plaj Topu',
   },
+  hatNames: {
+    none: 'Yok',
+    headband: 'Bandana',
+    beanie: 'Bere',
+    cap: 'Şapka',
+    bucket: 'Balıkçı',
+    crown: 'Taç',
+  },
+  visorNames: {
+    none: 'Yok',
+    sport: 'Spor Vizör',
+    cyber: 'Siber Vizör',
+    shades: 'Gözlük',
+  },
+  presetsAndSavedLabel: 'Hazır & Kayıtlı Kostümler',
+  saveLookBtn: '💾 Kaydet',
+  saveLookPlaceholder: 'Kostüm adı...',
+  partHat: 'Şapka',
+  partVisor: 'Vizör',
+  partSkin: 'Ten',
+  partShirt: 'Forma',
+  partShorts: 'Şort',
+  partShoes: 'Ayakkabı',
+  savedTag: 'ÖZEL',
   tabSolo: '🤖 Tek / Botlar',
   tabMulti: '🌐 Online Oda',
   tabCustomize: '🎨 Stil & İsim',
@@ -291,6 +335,30 @@ const EN: Strings = {
     melon: 'Watermelon',
     beach: 'Beach Ball',
   },
+  hatNames: {
+    none: 'None',
+    headband: 'Headband',
+    beanie: 'Beanie',
+    cap: 'Cap',
+    bucket: 'Bucket',
+    crown: 'Crown',
+  },
+  visorNames: {
+    none: 'None',
+    sport: 'Sport Visor',
+    cyber: 'Cyber Visor',
+    shades: 'Shades',
+  },
+  presetsAndSavedLabel: 'Presets & Saved Looks',
+  saveLookBtn: '💾 Save',
+  saveLookPlaceholder: 'Custom look name...',
+  partHat: 'Hat',
+  partVisor: 'Visor',
+  partSkin: 'Skin',
+  partShirt: 'Shirt',
+  partShorts: 'Shorts',
+  partShoes: 'Shoes',
+  savedTag: 'CUSTOM',
   tabSolo: '🤖 Solo vs Bots',
   tabMulti: '🌐 Online Room',
   tabCustomize: '🎨 Skins & Name',

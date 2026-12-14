@@ -1,12 +1,14 @@
 import type {
   BallSkinId,
+  CharacterAppearance,
   CharacterSkinId,
   CourtThemeId,
+  HatStyle,
   PowerUpType,
   Vec3,
+  VisorStyle,
 } from '../types';
 
-/** Court bounds & geometry — faithfully matching basket_duello_3d_v56.html */
 export const COURT = {
   minX: -24,
   maxX: 24,
@@ -23,12 +25,10 @@ export const COURT = {
   midZ: 26,
 };
 
-/** Gameplay tuning — preserves original feel while adding sprint, slap, physics & power-ups */
 export const TUNING = {
   winScore: 20,
   flightMaxTime: 15,
 
-  // Ground movement speeds
   playerSpeedHeld: 10.2,
   playerSpeedFree: 12.2,
   botSpeedHeld: 9.5,
@@ -51,23 +51,19 @@ export const TUNING = {
   slapFlopDuration: 0.85,
   slapPickupLock: 0.9,
 
-  // Ball flight speeds
   shotBaseSpeed: 7.375,
   huntSpeedMult: 1.15,
   groundViewAirAccel: 1.2,
 
-  // Ball radii
   shotRadius: 0.36,
   huntRadius: 0.24,
   looseRadius: 0.26,
   userHunterHitRadius: 0.9,
 
-  // Pickup & player collision radii
   pickupRadius: 1.28,
   pickupMaxY: 1.75,
   playerRadius: 0.95,
 
-  // Maneuvers
   shotBoostDuration: 0.5,
   shotBoostBonus: 0.7,
   shotFeintDuration: 0.35,
@@ -75,7 +71,7 @@ export const TUNING = {
   huntTurboDuration: 0.5,
   huntTurboBonus: 0.5,
 
-  // Power-ups (rare: 1 power-up every 30 seconds, randomly ground or air)
+  // Rare power-ups: 1 power-up every 30 seconds
   maxActivePowerUps: 2,
   powerUpSpawnInterval: 30,
   powerUpLifetime: 22,
@@ -90,7 +86,6 @@ export const TUNING = {
   haloDuration: 9.0,
   haloAuraRadius: 2.35,
 
-  // Funny physics tuning
   gravity: 13.5,
   floorBounce: 0.64,
   wallBounce: 0.78,
@@ -99,91 +94,123 @@ export const TUNING = {
   ballBonkImpulse: 6.8,
 };
 
-export interface CharacterSkinDef {
+export const HAT_STYLES: HatStyle[] = ['none', 'headband', 'beanie', 'cap', 'bucket', 'crown'];
+export const VISOR_STYLES: VisorStyle[] = ['none', 'sport', 'cyber', 'shades'];
+
+export const SKIN_COLOR_SWATCHES = [
+  '#f7d2b4',
+  '#ebb891',
+  '#d99768',
+  '#b9744d',
+  '#8c5132',
+  '#5c341f',
+  '#7ae89a', // Goofy alien mint
+  '#7bc8ff', // Goofy ice blue
+];
+
+export const GEAR_COLOR_SWATCHES = [
+  '#1ca7ff',
+  '#ff4b68',
+  '#2fd179',
+  '#9b62ff',
+  '#ff8e2b',
+  '#ffd84d',
+  '#22293d',
+  '#f5f8ff',
+  '#ff4fd8',
+  '#16b8b0',
+];
+
+export interface CharacterPresetDef {
   id: CharacterSkinId;
-  jersey: number;
-  jerseyHex: string;
-  trim: number;
-  shorts: number;
-  skin: number;
-  accent: number;
-  hatStyle: 'headband' | 'beanie' | 'cap' | 'visor' | 'bucket' | 'crown';
-  hatColor: number;
   icon: string;
+  appearance: CharacterAppearance;
 }
 
-export const CHARACTER_SKINS: Record<CharacterSkinId, CharacterSkinDef> = {
+export const CHARACTER_PRESETS: Record<CharacterSkinId, CharacterPresetDef> = {
   street: {
     id: 'street',
-    jersey: 0x1ca7ff,
-    jerseyHex: '#35baff',
-    trim: 0xfff3b0,
-    shorts: 0x113255,
-    skin: 0xe6a377,
-    accent: 0x6ae2ff,
-    hatStyle: 'headband',
-    hatColor: 0x1ca7ff,
     icon: '🏀',
+    appearance: {
+      hat: 'headband',
+      hatColor: '#1ca7ff',
+      visor: 'none',
+      visorColor: '#4ef6ff',
+      skinColor: '#e6a377',
+      shirtColor: '#1ca7ff',
+      shortsColor: '#113255',
+      shoesColor: '#fafcff',
+    },
   },
   chill: {
     id: 'chill',
-    jersey: 0xff4b68,
-    jerseyHex: '#ff6475',
-    trim: 0xffffff,
-    shorts: 0x3b1328,
-    skin: 0xb9744d,
-    accent: 0xff8fa0,
-    hatStyle: 'beanie',
-    hatColor: 0xff4b68,
     icon: '🧶',
+    appearance: {
+      hat: 'beanie',
+      hatColor: '#ff4b68',
+      visor: 'none',
+      visorColor: '#22293d',
+      skinColor: '#b9744d',
+      shirtColor: '#ff4b68',
+      shortsColor: '#3b1328',
+      shoesColor: '#fafcff',
+    },
   },
   mint: {
     id: 'mint',
-    jersey: 0x2fd179,
-    jerseyHex: '#5ce897',
-    trim: 0xfff0a3,
-    shorts: 0x133b2e,
-    skin: 0xf0be96,
-    accent: 0x8dffbe,
-    hatStyle: 'cap',
-    hatColor: 0x2fd179,
     icon: '🧢',
+    appearance: {
+      hat: 'cap',
+      hatColor: '#2fd179',
+      visor: 'shades',
+      visorColor: '#181e2c',
+      skinColor: '#f0be96',
+      shirtColor: '#2fd179',
+      shortsColor: '#133b2e',
+      shoesColor: '#ffd84d',
+    },
   },
   cyber: {
     id: 'cyber',
-    jersey: 0x9b62ff,
-    jerseyHex: '#b68aff',
-    trim: 0x4ef6ff,
-    shorts: 0x211442,
-    skin: 0xce8a5e,
-    accent: 0xd0b3ff,
-    hatStyle: 'visor',
-    hatColor: 0x4ef6ff,
     icon: '🕶️',
+    appearance: {
+      hat: 'none',
+      hatColor: '#9b62ff',
+      visor: 'cyber',
+      visorColor: '#4ef6ff',
+      skinColor: '#ce8a5e',
+      shirtColor: '#9b62ff',
+      shortsColor: '#211442',
+      shoesColor: '#4ef6ff',
+    },
   },
   fisher: {
     id: 'fisher',
-    jersey: 0xff8e2b,
-    jerseyHex: '#ffa44d',
-    trim: 0x27d1c6,
-    shorts: 0x1e5c6b,
-    skin: 0xeeb68b,
-    accent: 0xffc66e,
-    hatStyle: 'bucket',
-    hatColor: 0xffd747,
     icon: '🎣',
+    appearance: {
+      hat: 'bucket',
+      hatColor: '#ffd747',
+      visor: 'none',
+      visorColor: '#1ca7ff',
+      skinColor: '#eeb68b',
+      shirtColor: '#ff8e2b',
+      shortsColor: '#1e5c6b',
+      shoesColor: '#ffd747',
+    },
   },
   king: {
     id: 'king',
-    jersey: 0x22293d,
-    jerseyHex: '#ffd84d',
-    trim: 0xffd84d,
-    shorts: 0x141824,
-    skin: 0xc27c53,
-    accent: 0xffe478,
-    hatStyle: 'crown',
-    hatColor: 0xffd13b,
     icon: '👑',
+    appearance: {
+      hat: 'crown',
+      hatColor: '#ffd13b',
+      visor: 'shades',
+      visorColor: '#ffd13b',
+      skinColor: '#c27c53',
+      shirtColor: '#22293d',
+      shortsColor: '#141824',
+      shoesColor: '#ffd84d',
+    },
   },
 };
 
@@ -195,6 +222,53 @@ export const CHARACTER_SKIN_IDS: CharacterSkinId[] = [
   'fisher',
   'king',
 ];
+
+export function cloneAppearance(a: CharacterAppearance): CharacterAppearance {
+  return { ...a };
+}
+
+export function getPresetAppearance(skinId: CharacterSkinId): CharacterAppearance {
+  const preset = CHARACTER_PRESETS[skinId] ?? CHARACTER_PRESETS.street;
+  return cloneAppearance(preset.appearance);
+}
+
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function sanitizeHexColor(hex: unknown, fallback: string): string {
+  return typeof hex === 'string' && HEX_RE.test(hex.trim()) ? hex.trim().toLowerCase() : fallback;
+}
+
+export function sanitizeAppearance(
+  raw?: Partial<CharacterAppearance> | null,
+  fallbackPreset: CharacterSkinId = 'street'
+): CharacterAppearance {
+  const fb = getPresetAppearance(fallbackPreset);
+  if (!raw) return fb;
+  const hat: HatStyle = HAT_STYLES.includes(raw.hat as HatStyle) ? (raw.hat as HatStyle) : fb.hat;
+  const visor: VisorStyle = VISOR_STYLES.includes(raw.visor as VisorStyle)
+    ? (raw.visor as VisorStyle)
+    : fb.visor;
+  return {
+    hat,
+    hatColor: sanitizeHexColor(raw.hatColor, fb.hatColor),
+    visor,
+    visorColor: sanitizeHexColor(raw.visorColor, fb.visorColor),
+    skinColor: sanitizeHexColor(raw.skinColor, fb.skinColor),
+    shirtColor: sanitizeHexColor(raw.shirtColor, fb.shirtColor),
+    shortsColor: sanitizeHexColor(raw.shortsColor, fb.shortsColor),
+    shoesColor: sanitizeHexColor(raw.shoesColor, fb.shoesColor),
+  };
+}
+
+export function appearanceKey(a: CharacterAppearance): string {
+  return `${a.hat}|${a.hatColor}|${a.visor}|${a.visorColor}|${a.skinColor}|${a.shirtColor}|${a.shortsColor}|${a.shoesColor}`;
+}
+
+export function hexToNumber(hex: string, fallback = 0x1ca7ff): number {
+  const clean = hex.replace('#', '');
+  const n = parseInt(clean, 16);
+  return Number.isFinite(n) ? n : fallback;
+}
 
 export interface BallSkinDef {
   id: BallSkinId;
@@ -228,36 +302,16 @@ export function randomCourtTheme(exclude?: CourtThemeId): CourtThemeId {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
-/** Default fallback palettes by player slot index */
 export const DEFAULT_SLOT_SKINS: CharacterSkinId[] = ['street', 'chill', 'mint', 'cyber'];
 export const DEFAULT_SLOT_BALLS: BallSkinId[] = ['classic', 'beach', 'melon', 'neon'];
-
-export function getSkinDef(skinId: CharacterSkinId): CharacterSkinDef {
-  return CHARACTER_SKINS[skinId] ?? CHARACTER_SKINS.street;
-}
 
 export const POWERUP_META: Record<
   PowerUpType,
   { color: number; hex: string; icon: string; glowHex: string }
 > = {
-  freeze: {
-    color: 0x52e5ff,
-    hex: '#52e5ff',
-    glowHex: '#a5f5ff',
-    icon: '❄️',
-  },
-  lightning: {
-    color: 0xffe14d,
-    hex: '#ffe14d',
-    glowHex: '#fff59d',
-    icon: '⚡',
-  },
-  halo: {
-    color: 0xffb830,
-    hex: '#ffca4b',
-    glowHex: '#fff0a8',
-    icon: '😇',
-  },
+  freeze: { color: 0x52e5ff, hex: '#52e5ff', glowHex: '#a5f5ff', icon: '❄️' },
+  lightning: { color: 0xffe14d, hex: '#ffe14d', glowHex: '#fff59d', icon: '⚡' },
+  halo: { color: 0xffb830, hex: '#ffca4b', glowHex: '#fff0a8', icon: '😇' },
 };
 
 export const POWERUP_TYPES: PowerUpType[] = ['freeze', 'lightning', 'halo'];

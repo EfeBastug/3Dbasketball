@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import type { CharacterSkinId, PlayerState } from '../types';
-import { getSkinDef, POWERUP_META, TUNING } from './constants';
+import type { CharacterAppearance, HatStyle, PlayerState, VisorStyle } from '../types';
+import { appearanceKey, hexToNumber, POWERUP_META, TUNING } from './constants';
 import { createJerseyNumberTexture, getToonGradient } from './textures';
 
 export function addOutline(
@@ -23,8 +23,9 @@ export class CharacterRig {
   readonly bodyPivot = new THREE.Group();
   readonly torsoGroup = new THREE.Group();
   readonly headPivot = new THREE.Group();
-  readonly skinId: CharacterSkinId;
+  readonly signature: string;
 
+  private accentHexNum: number;
   private leftArm = new THREE.Group();
   private rightArm = new THREE.Group();
   private rightHandMesh!: THREE.Mesh;
@@ -41,33 +42,39 @@ export class CharacterRig {
   private lightningGroup: THREE.Group;
   private lightningBolts: THREE.Mesh[] = [];
 
-  private playerId: number;
+  constructor(playerId: number, appearance: CharacterAppearance) {
+    this.signature = appearanceKey(appearance);
+    const shirtCol = hexToNumber(appearance.shirtColor, 0x1ca7ff);
+    const shortsCol = hexToNumber(appearance.shortsColor, 0x113255);
+    const skinCol = hexToNumber(appearance.skinColor, 0xe6a377);
+    const shoesCol = hexToNumber(appearance.shoesColor, 0xfafcff);
+    const hatCol = hexToNumber(appearance.hatColor, shirtCol);
+    const visorCol = hexToNumber(appearance.visorColor, 0x4ef6ff);
 
-  constructor(playerId: number, skinId: CharacterSkinId) {
-    this.playerId = playerId;
-    this.skinId = skinId;
-    const skinDef = getSkinDef(skinId);
+    this.accentHexNum = shirtCol;
     const toonRamp = getToonGradient();
-
     const makeToon = (color: number) =>
       new THREE.MeshToonMaterial({ color, gradientMap: toonRamp });
 
-    const jerseyMat = makeToon(skinDef.jersey);
-    const shortsMat = makeToon(skinDef.shorts);
-    const skinMat = makeToon(skinDef.skin);
-    const trimMat = makeToon(skinDef.trim);
-    const hatMat = makeToon(skinDef.hatColor);
-    const shoeMat = makeToon(0xfafcff);
+    const shirtMat = makeToon(shirtCol);
+    const shortsMat = makeToon(shortsCol);
+    const skinMat = makeToon(skinCol);
+    const shoeMat = makeToon(shoesCol);
+    const hatMat = makeToon(hatCol);
+    const visorMat = makeToon(visorCol);
+    const trimMat = makeToon(0xfff5d6);
+    const sockMat = makeToon(0xfafcff);
     const darkMat = makeToon(0x161f30);
     const eyeWhiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
     const pupilMat = new THREE.MeshBasicMaterial({ color: 0x111520 });
 
+    // Ground team/indicator ring
     const ringGeo = new THREE.RingGeometry(0.92, 1.22, 32);
     ringGeo.rotateX(-Math.PI / 2);
     this.groundRing = new THREE.Mesh(
       ringGeo,
       new THREE.MeshBasicMaterial({
-        color: skinDef.accent,
+        color: this.accentHexNum,
         transparent: true,
         opacity: 0.78,
         side: THREE.DoubleSide,
@@ -79,10 +86,8 @@ export class CharacterRig {
     this.root.add(this.bodyPivot);
     this.bodyPivot.add(this.torsoGroup);
 
-    const torsoMesh = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.46, 0.62, 8, 16),
-      jerseyMat
-    );
+    // Shirt / Jersey Torso
+    const torsoMesh = new THREE.Mesh(new THREE.CapsuleGeometry(0.46, 0.62, 8, 16), shirtMat);
     torsoMesh.position.y = 1.48;
     torsoMesh.castShadow = true;
     torsoMesh.receiveShadow = true;
@@ -101,23 +106,19 @@ export class CharacterRig {
     backBadge.position.set(0, 1.54, 0.48);
     this.torsoGroup.add(backBadge);
 
-    const shortsMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.45, 0.5, 0.48, 14),
-      shortsMat
-    );
-    shortsMesh.position.y = 1.02;
+    // Pants / Shorts
+    const shortsMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, 0.5, 14), shortsMat);
+    shortsMesh.position.y = 1.01;
     shortsMesh.castShadow = true;
     addOutline(shortsMesh, 1.06);
     this.torsoGroup.add(shortsMesh);
 
-    const beltMesh = new THREE.Mesh(
-      new THREE.TorusGeometry(0.455, 0.045, 8, 18),
-      trimMat
-    );
+    const beltMesh = new THREE.Mesh(new THREE.TorusGeometry(0.455, 0.045, 8, 18), trimMat);
     beltMesh.rotation.x = Math.PI / 2;
     beltMesh.position.y = 1.24;
     this.torsoGroup.add(beltMesh);
 
+    // Legs + customizable Shoes!
     const buildLeg = (side: number): THREE.Group => {
       const leg = new THREE.Group();
       leg.position.set(side * 0.23, 0.88, 0);
@@ -128,17 +129,18 @@ export class CharacterRig {
       addOutline(thigh, 1.09);
       leg.add(thigh);
 
-      const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.13, 0.22, 10), shoeMat);
+      const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.13, 0.22, 10), sockMat);
       sock.position.y = -0.62;
       leg.add(sock);
 
+      // Oversized chunky sneaker in user's chosen shoe color!
       const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.54), shoeMat);
       shoe.position.set(0, -0.76, -0.1);
       shoe.castShadow = true;
       addOutline(shoe, 1.08);
       leg.add(shoe);
 
-      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.56), jerseyMat);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.56), darkMat);
       sole.position.set(0, -0.84, -0.1);
       leg.add(sole);
 
@@ -149,6 +151,7 @@ export class CharacterRig {
     this.rightLeg = buildLeg(1);
     this.torsoGroup.add(this.leftLeg, this.rightLeg);
 
+    // Floppy arms
     const buildArm = (side: number): THREE.Group => {
       const arm = new THREE.Group();
       arm.position.set(side * 0.56, 1.82, 0);
@@ -159,7 +162,7 @@ export class CharacterRig {
       addOutline(upper, 1.09);
       arm.add(upper);
 
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.12, 10), trimMat);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.12, 10), shirtMat);
       band.position.y = -0.6;
       arm.add(band);
 
@@ -167,9 +170,7 @@ export class CharacterRig {
       hand.position.y = -0.74;
       addOutline(hand, 1.09);
       arm.add(hand);
-      if (side === 1) {
-        this.rightHandMesh = hand;
-      }
+      if (side === 1) this.rightHandMesh = hand;
 
       return arm;
     };
@@ -178,7 +179,7 @@ export class CharacterRig {
     this.rightArm = buildArm(1);
     this.torsoGroup.add(this.leftArm, this.rightArm);
 
-    // Comic crescent slap swoosh arc mesh (flashes during SLAP swing!)
+    // Comic crescent slap swoosh arc
     const arcGeo = new THREE.RingGeometry(0.95, 1.65, 18, 1, -Math.PI * 0.35, Math.PI * 0.85);
     arcGeo.rotateX(-Math.PI / 2);
     this.slapWaveMesh = new THREE.Mesh(
@@ -194,7 +195,7 @@ export class CharacterRig {
     this.slapWaveMesh.visible = false;
     this.torsoGroup.add(this.slapWaveMesh);
 
-    // Oversized spring-mounted bobblehead
+    // Spring-mounted Bobblehead
     this.headPivot.position.set(0, 2.08, 0);
     this.torsoGroup.add(this.headPivot);
 
@@ -242,7 +243,9 @@ export class CharacterRig {
     this.mouthMesh.position.set(0, 0.22, -0.42);
     this.headPivot.add(this.mouthMesh);
 
-    this.addHeadwear(skinDef.hatStyle, hatMat, trimMat, darkMat);
+    // Modular HAT & VISOR rendered independently so players can mix & match any combination!
+    this.addHat(appearance.hat, hatMat, trimMat, darkMat);
+    this.addVisor(appearance.visor, visorMat, visorCol, darkMat);
 
     // Ice Cube (Freeze)
     const iceGeo = new THREE.BoxGeometry(1.75, 3.15, 1.75);
@@ -298,13 +301,22 @@ export class CharacterRig {
     this.root.add(this.lightningGroup);
   }
 
-  private addHeadwear(
-    style: 'headband' | 'beanie' | 'cap' | 'visor' | 'bucket' | 'crown',
+  private addHat(
+    hat: HatStyle,
     hatMat: THREE.Material,
     trimMat: THREE.Material,
     darkMat: THREE.Material
   ): void {
-    if (style === 'headband') {
+    if (hat === 'none') {
+      // Stylized spiky hair puff
+      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.43, 12, 10), darkMat);
+      hair.scale.set(1.03, 0.65, 1.03);
+      hair.position.set(0, 0.72, 0.03);
+      addOutline(hair, 1.06);
+      this.headPivot.add(hair);
+      return;
+    }
+    if (hat === 'headband') {
       const band = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.15, 18, 1, true), hatMat);
       band.position.y = 0.62;
       this.headPivot.add(band);
@@ -319,76 +331,132 @@ export class CharacterRig {
         tail.rotation.set(0.45, 0, s * 0.28);
         this.headPivot.add(tail);
       }
-    } else if (style === 'beanie') {
+    } else if (hat === 'beanie') {
       const dome = new THREE.Mesh(
         new THREE.SphereGeometry(0.48, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
         hatMat
       );
-      dome.position.y = 0.55;
+      dome.position.y = 0.56;
       addOutline(dome, 1.06);
       this.headPivot.add(dome);
       const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.09, 8, 18), trimMat);
       cuff.rotation.x = Math.PI / 2;
-      cuff.position.y = 0.6;
+      cuff.position.y = 0.61;
       this.headPivot.add(cuff);
       const pom = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8), trimMat);
-      pom.position.set(0, 1.08, 0.06);
+      pom.position.set(0, 1.09, 0.06);
       addOutline(pom, 1.1);
       this.headPivot.add(pom);
-    } else if (style === 'cap') {
+    } else if (hat === 'cap') {
       const cap = new THREE.Mesh(
         new THREE.SphereGeometry(0.48, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
         hatMat
       );
-      cap.position.y = 0.56;
+      cap.position.y = 0.57;
       addOutline(cap, 1.06);
       this.headPivot.add(cap);
       const brim = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.07, 0.38), trimMat);
-      brim.position.set(0, 0.62, 0.52);
+      brim.position.set(0, 0.63, 0.52);
       brim.rotation.x = -0.15;
       addOutline(brim, 1.08);
       this.headPivot.add(brim);
-    } else if (style === 'visor') {
-      const hair = new THREE.Mesh(new THREE.SphereGeometry(0.44, 12, 10), darkMat);
-      hair.scale.set(1.03, 0.68, 1.03);
-      hair.position.set(0, 0.72, 0.03);
-      addOutline(hair, 1.06);
-      this.headPivot.add(hair);
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.34), hatMat);
-      visor.position.set(0, 0.65, -0.45);
-      visor.rotation.x = 0.18;
-      addOutline(visor, 1.08);
-      this.headPivot.add(visor);
-    } else if (style === 'bucket') {
-      // Classic goofy fisherman bucket hat (How to Fish vibe!)
+    } else if (hat === 'bucket') {
       const top = new THREE.Mesh(new THREE.CylinderGeometry(0.41, 0.47, 0.36, 16), hatMat);
-      top.position.y = 0.78;
+      top.position.y = 0.79;
       addOutline(top, 1.06);
       this.headPivot.add(top);
       const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.76, 0.18, 18), hatMat);
-      brim.position.y = 0.6;
+      brim.position.y = 0.61;
       addOutline(brim, 1.06);
       this.headPivot.add(brim);
       const ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.47, 0.08, 16), trimMat);
-      ribbon.position.y = 0.68;
+      ribbon.position.y = 0.69;
       this.headPivot.add(ribbon);
-    } else {
-      // Tiny goofy golden Dunk King Crown!
+    } else if (hat === 'crown') {
       const hair = new THREE.Mesh(new THREE.SphereGeometry(0.43, 12, 8), darkMat);
       hair.scale.set(1.02, 0.58, 1.02);
       hair.position.set(0, 0.72, 0.02);
       addOutline(hair, 1.06);
       this.headPivot.add(hair);
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.2, 8), hatMat);
-      base.position.set(0, 1.03, -0.02);
+      base.position.set(0, 1.04, -0.02);
       base.rotation.z = -0.14;
       addOutline(base, 1.08);
       this.headPivot.add(base);
       for (let i = 0; i < 5; i++) {
         const ang = (i / 5) * Math.PI * 2;
         const spike = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.2, 6), hatMat);
-        spike.position.set(Math.cos(ang) * 0.22, 1.18, Math.sin(ang) * 0.22 - 0.02);
+        spike.position.set(Math.cos(ang) * 0.22, 1.19, Math.sin(ang) * 0.22 - 0.02);
         this.headPivot.add(spike);
+      }
+    }
+  }
+
+  private addVisor(
+    visor: VisorStyle,
+    visorMat: THREE.Material,
+    visorCol: number,
+    darkMat: THREE.Material
+  ): void {
+    if (visor === 'none') return;
+
+    if (visor === 'sport') {
+      // Classic open-top sun visor brim sitting cleanly right above the brow
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.08, 0.36), visorMat);
+      brim.position.set(0, 0.64, -0.47);
+      brim.rotation.x = 0.2;
+      addOutline(brim, 1.08);
+      this.headPivot.add(brim);
+
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.465, 0.045, 8, 20), visorMat);
+      strap.rotation.x = Math.PI / 2;
+      strap.position.y = 0.64;
+      this.headPivot.add(strap);
+    } else if (visor === 'cyber') {
+      // Futuristic glowing translucent wrap-around sci-fi visor across the eyes!
+      const shield = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.5, 0.5, 0.22, 18, 1, true, Math.PI * 0.68, Math.PI * 0.64),
+        new THREE.MeshPhysicalMaterial({
+          color: visorCol,
+          emissive: visorCol,
+          emissiveIntensity: 0.45,
+          transparent: true,
+          opacity: 0.78,
+          roughness: 0.12,
+          side: THREE.DoubleSide,
+        })
+      );
+      shield.position.set(0, 0.48, -0.02);
+      this.headPivot.add(shield);
+
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.08), darkMat);
+      frame.position.set(0, 0.59, -0.47);
+      this.headPivot.add(frame);
+    } else if (visor === 'shades') {
+      // Goofy chunky arcade sunglasses!
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.05, 0.06), visorMat);
+      bridge.position.set(0, 0.5, -0.5);
+      this.headPivot.add(bridge);
+
+      const lensMat = new THREE.MeshStandardMaterial({
+        color: 0x111524,
+        roughness: 0.15,
+        metalness: 0.6,
+      });
+
+      for (const s of [-1, 1]) {
+        const rim = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.2, 0.07), visorMat);
+        rim.position.set(s * 0.18, 0.48, -0.49);
+        addOutline(rim, 1.09);
+        this.headPivot.add(rim);
+
+        const lens = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.08), lensMat);
+        lens.position.set(s * 0.18, 0.48, -0.5);
+        this.headPivot.add(lens);
+
+        const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.42), visorMat);
+        arm.position.set(s * 0.34, 0.5, -0.28);
+        this.headPivot.add(arm);
       }
     }
   }
@@ -403,11 +471,9 @@ export class CharacterRig {
   ): void {
     this.root.position.set(p.p.x, p.p.y, p.p.z);
 
-    const skinDef = getSkinDef(this.skinId);
     const ringMat = this.groundRing.material as THREE.MeshBasicMaterial;
     if (isLocalPlayer && holdingBall && outsideArc) {
-      const pulse = 1 + Math.sin(time * 8) * 0.08;
-      this.groundRing.scale.setScalar(pulse);
+      this.groundRing.scale.setScalar(1 + Math.sin(time * 8) * 0.08);
       ringMat.color.setHex(0xffe159);
       ringMat.opacity = 0.95;
     } else if (p.sprinting) {
@@ -416,7 +482,7 @@ export class CharacterRig {
       ringMat.opacity = 0.9;
     } else {
       this.groundRing.scale.setScalar(1);
-      ringMat.color.setHex(skinDef.accent);
+      ringMat.color.setHex(this.accentHexNum);
       ringMat.opacity = 0.68;
     }
 
@@ -460,16 +526,15 @@ export class CharacterRig {
     const cheerHop = p.cheerTimer > 0 ? Math.abs(Math.sin(p.cheerTimer * Math.PI * 3.2)) * 1.15 : 0;
     this.bodyPivot.position.y = walkHop + cheerHop;
 
-    // Facing heading + slap twist + flop tumble physics
     if (p.flopTimer > 0) {
       const flopAmt = Math.min(1, p.flopTimer * 2.4);
       this.bodyPivot.rotation.y = p.heading + (1 - flopAmt) * p.flopSpin;
       this.torsoGroup.rotation.z = p.flopAxisX * flopAmt * 0.82;
       this.torsoGroup.rotation.x = p.flopAxisZ * flopAmt * 0.82;
     } else if (p.slapAnimTimer > 0) {
-      // Dramatic comic torso windup & slap follow-through!
       const prog = 1 - p.slapAnimTimer / TUNING.slapAnimDuration;
-      const twist = prog < 0.25 ? -0.65 * (prog / 0.25) : -0.65 + 1.65 * Math.min(1, (prog - 0.25) / 0.35);
+      const twist =
+        prog < 0.25 ? -0.65 * (prog / 0.25) : -0.65 + 1.65 * Math.min(1, (prog - 0.25) / 0.35);
       this.bodyPivot.rotation.y = p.heading + twist;
       this.torsoGroup.rotation.z = -0.18;
       this.torsoGroup.rotation.x = -0.22;
@@ -480,7 +545,6 @@ export class CharacterRig {
       this.torsoGroup.rotation.x = isFrozen ? 0 : -(p.sprinting ? 0.3 : moving * 0.14);
     }
 
-    // Limbs + comical giant SLAP hand swing!
     const swing = isFrozen ? 0 : Math.sin(p.walkPhase) * Math.min(1.25, moving);
     this.slapWaveMesh.visible = false;
     this.rightHandMesh.scale.setScalar(1);
@@ -494,17 +558,13 @@ export class CharacterRig {
       this.rightLeg.rotation.x = -Math.cos(time * 24) * 0.95;
     } else if (p.slapAnimTimer > 0) {
       const prog = 1 - p.slapAnimTimer / TUNING.slapAnimDuration;
-      // Right arm swings WIDE & whips across front with oversized cartoon slap hand!
       this.rightArm.rotation.z = 1.45;
       this.rightArm.rotation.x = -1.4 + Math.sin(prog * Math.PI) * 0.4;
-      this.rightArm.rotation.y = prog < 0.22 ? -0.9 : -0.9 + 2.5 * Math.min(1, (prog - 0.22) / 0.38);
+      this.rightArm.rotation.y =
+        prog < 0.22 ? -0.9 : -0.9 + 2.5 * Math.min(1, (prog - 0.22) / 0.38);
       this.rightHandMesh.scale.setScalar(1 + Math.sin(prog * Math.PI) * 1.35);
 
-      this.leftArm.rotation.x = 0.5;
-      this.leftArm.rotation.z = -0.45;
-      this.leftArm.rotation.y = 0;
-
-      // Show glowing slap swoosh crescent during strike window!
+      this.leftArm.rotation.set(0.5, 0, -0.45);
       if (prog > 0.18 && prog < 0.72) {
         this.slapWaveMesh.visible = true;
         this.slapWaveMesh.rotation.y = prog * 2.4;
@@ -528,7 +588,8 @@ export class CharacterRig {
         this.rightArm.rotation.x = -1.35 - Math.sin(time * 7) * 0.18;
       } else if (holdingBall) {
         this.leftArm.rotation.x = -swing * 0.75;
-        this.rightArm.rotation.x = -0.95 + Math.abs(Math.sin(p.walkPhase * 1.15)) * 0.32 * Math.min(1, moving);
+        this.rightArm.rotation.x =
+          -0.95 + Math.abs(Math.sin(p.walkPhase * 1.15)) * 0.32 * Math.min(1, moving);
       } else {
         this.leftArm.rotation.x = -swing * (p.sprinting ? 1.2 : 0.95);
         this.rightArm.rotation.x = swing * (p.sprinting ? 1.2 : 0.95);

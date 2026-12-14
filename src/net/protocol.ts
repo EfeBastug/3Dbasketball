@@ -1,5 +1,6 @@
 import type {
   BallSkinId,
+  CharacterAppearance,
   CharacterSkinId,
   CourtThemeId,
   EngineSnapshot,
@@ -12,6 +13,7 @@ export interface LobbyPlayer {
   slot: number;
   name: string;
   charSkin: CharacterSkinId;
+  appearance: CharacterAppearance;
   ballSkin: BallSkinId;
   isHost: boolean;
 }
@@ -35,6 +37,7 @@ export interface LobbyState {
 }
 
 export type ClientMessage =
+  | { type: 'ping'; t: number }
   | { type: 'list_rooms' }
   | { type: 'create_room'; profile: PlayerProfile; maxPlayers: number; fillBots: boolean }
   | { type: 'join_room'; code: string; profile: PlayerProfile }
@@ -49,6 +52,7 @@ export type ClientMessage =
   | { type: 'steer_hunt'; delta: number };
 
 export type ServerMessage =
+  | { type: 'pong'; t: number }
   | { type: 'welcome'; clientId: string; rooms: RoomSummary[] }
   | { type: 'rooms'; rooms: RoomSummary[] }
   | { type: 'lobby'; lobby: LobbyState; yourSlot: number }

@@ -8,7 +8,9 @@ import {
   CHARACTER_SKIN_IDS,
   DEFAULT_SLOT_BALLS,
   DEFAULT_SLOT_SKINS,
+  getPresetAppearance,
   randomCourtTheme,
+  sanitizeAppearance,
 } from '../src/game/constants.ts';
 import { GameEngine, type PlayerSlotConfig } from '../src/game/engine.ts';
 import type {
@@ -79,10 +81,11 @@ function sanitizeProfile(p?: Partial<PlayerProfile>, fallbackName = 'Baller'): P
   const charSkin: CharacterSkinId = CHARACTER_SKIN_IDS.includes(p?.charSkin as CharacterSkinId)
     ? (p?.charSkin as CharacterSkinId)
     : 'street';
+  const appearance = sanitizeAppearance(p?.appearance, charSkin);
   const ballSkin: BallSkinId = BALL_SKIN_IDS.includes(p?.ballSkin as BallSkinId)
     ? (p?.ballSkin as BallSkinId)
     : 'classic';
-  return { name, charSkin, ballSkin };
+  return { name, charSkin, appearance, ballSkin };
 }
 
 function generateRoomCode(): string {
@@ -124,6 +127,7 @@ function buildLobbyState(room: Room): LobbyState {
     slot: room.slotByClientId.get(c.id) ?? idx,
     name: c.profile.name,
     charSkin: c.profile.charSkin,
+    appearance: c.profile.appearance,
     ballSkin: c.profile.ballSkin,
     isHost: c.id === room.hostId,
   }));
@@ -187,6 +191,7 @@ function startRoomMatch(room: Room): void {
       name: c.profile.name,
       isBot: false,
       charSkin: c.profile.charSkin,
+      appearance: c.profile.appearance,
       ballSkin: c.profile.ballSkin,
     });
   });
@@ -194,10 +199,12 @@ function startRoomMatch(room: Room): void {
   let botIdx = 1;
   while (slots.length < totalSlots) {
     const slotNum = slots.length;
+    const botSkin = DEFAULT_SLOT_SKINS[slotNum % DEFAULT_SLOT_SKINS.length];
     slots.push({
       name: `BOT ${botIdx++}`,
       isBot: true,
-      charSkin: DEFAULT_SLOT_SKINS[slotNum % DEFAULT_SLOT_SKINS.length],
+      charSkin: botSkin,
+      appearance: getPresetAppearance(botSkin),
       ballSkin: DEFAULT_SLOT_BALLS[slotNum % DEFAULT_SLOT_BALLS.length],
     });
   }
@@ -221,6 +228,7 @@ function startRoomMatch(room: Room): void {
   }
 
   room.lastTickMs = Date.now();
+  // Crisp 40Hz (25ms) authoritative simulation tick for lower multiplayer latency
   room.tickTimer = setInterval(() => {
     if (!room.engine || room.clients.length === 0) {
       stopRoomLoop(room);
@@ -233,11 +241,14 @@ function startRoomMatch(room: Room): void {
     room.engine.step(dt, room.inputsBySlot);
     const events = room.engine.drainEvents();
     const snapshot = room.engine.getSnapshot(events);
+    const payload = JSON.stringify({ type: 'state', snapshot });
 
     for (const c of room.clients) {
-      send(c.ws, { type: 'state', snapshot });
+      if (c.ws.readyState === WebSocket.OPEN) {
+        c.ws.send(payload);
+      }
     }
-  }, 33);
+  }, 25);
 
   broadcastRoomListToIdle();
 }
@@ -276,6 +287,11 @@ function leaveRoom(conn: ClientConn): void {
 
 function handleMessage(conn: ClientConn, msg: ClientMessage): void {
   switch (msg.type) {
+    case 'ping': {
+      send(conn.ws, { type: 'pong', t: msg.t });
+      break;
+    }
+
     case 'list_rooms': {
       send(conn.ws, { type: 'rooms', rooms: getRoomSummaries() });
       break;
@@ -458,15 +474,22 @@ const server = http.createServer((req, res) => {
   res.end('Basket Duello 3D WebSocket server running. Run `npm run build` to serve the web client.');
 });
 
-const wss = new WebSocketServer({ server, path: '/ws' });
+// Disable perMessageDeflate + enable TCP_NODELAY for lowest real-time game latency
+const wss = new WebSocketServer({ server, path: '/ws', perMessageDeflate: false });
 
-wss.on('connection', (ws) => {
+wss.on('connection', (ws, req) => {
+  req.socket?.setNoDelay?.(true);
   const id = `p_${nextClientSeq++}_${Math.random().toString(36).slice(2, 6)}`;
   const conn: ClientConn = {
     id,
     ws,
     roomCode: null,
-    profile: { name: `Baller${nextClientSeq}`, charSkin: 'street', ballSkin: 'classic' },
+    profile: {
+      name: `Baller${nextClientSeq}`,
+      charSkin: 'street',
+      appearance: getPresetAppearance('street'),
+      ballSkin: 'classic',
+    },
   };
   clients.set(id, conn);
 

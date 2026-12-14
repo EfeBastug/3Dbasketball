@@ -129,6 +129,12 @@ body,
   white-space: nowrap;
 }
 
+.sub-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
 .court-pill {
   background: rgba(12, 23, 42, 0.8);
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -138,6 +144,28 @@ body,
   font-weight: 800;
   color: #ffe8a3;
   white-space: nowrap;
+}
+
+.ping-pill {
+  background: rgba(12, 23, 42, 0.85);
+  border: 1px solid rgba(100, 245, 175, 0.45);
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 900;
+  color: #7dffbe;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ping-pill.mid {
+  border-color: rgba(255, 212, 79, 0.55);
+  color: #ffe066;
+}
+
+.ping-pill.high {
+  border-color: rgba(255, 91, 115, 0.65);
+  color: #ff8fa0;
 }
 
 body.hunter .mode-pill {
@@ -723,6 +751,165 @@ body.hunter .mode-pill {
   border-color: #ffe066;
   background: rgba(255, 224, 102, 0.16);
   box-shadow: 0 0 0 1px #ffe066 inset;
+}
+
+/* Modular Character Customizer */
+@media (min-width: 860px) {
+  body.customizing .intro-card {
+    left: auto;
+    right: 26px;
+    transform: translateY(-50%);
+    width: min(460px, 46vw);
+  }
+}
+
+.preset-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+}
+
+.preset-pill {
+  position: relative;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: #eef7ff;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.preset-pill.active {
+  border-color: #ffe066;
+  background: rgba(255, 224, 102, 0.18);
+}
+
+.preset-pill .dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1.5px solid #ffffffbb;
+  display: inline-block;
+}
+
+.preset-del {
+  margin-left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(255, 84, 112, 0.85);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+}
+
+.save-look-row {
+  display: flex;
+  gap: 6px;
+}
+
+.compact-input {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+
+.parts-builder {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1.5px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  padding: 9px 10px;
+  text-align: left;
+}
+
+.part-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.part-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.part-name {
+  font-size: 11px;
+  font-weight: 900;
+  color: #ffd875;
+  letter-spacing: 0.4px;
+}
+
+.style-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.style-pill {
+  padding: 4px 9px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 29, 52, 0.85);
+  color: #cfe6fa;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.style-pill.active {
+  background: linear-gradient(145deg, #4ce2ff, #1f8ee6);
+  border-color: #d6f8ff;
+  color: #081a30;
+}
+
+.color-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.col-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  padding: 0;
+}
+
+.col-dot.active {
+  border-color: #ffffff;
+  transform: scale(1.16);
+  box-shadow: 0 0 0 2px #ffe066;
+}
+
+.col-picker {
+  width: 24px;
+  height: 22px;
+  border: 1.5px solid rgba(255, 255, 255, 0.4);
+  border-radius: 6px;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
 }
 
 .server-config {

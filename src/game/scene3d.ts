@@ -7,7 +7,7 @@ import type {
   PowerUpItem,
   Vec3,
 } from '../types';
-import { COURT, getSkinDef, POWERUP_META, TUNING } from './constants';
+import { appearanceKey, COURT, hexToNumber, POWERUP_META, TUNING } from './constants';
 import { addOutline, CharacterRig } from './characters';
 import type { GameEngine } from './engine';
 import {
@@ -102,7 +102,8 @@ export class GameScene3D {
   private camPos = new THREE.Vector3(0, 26, 68);
   private camLook = new THREE.Vector3(0, 1.5, 22);
   private camInitialized = false;
-  private lastCamMode: 'demo' | 'ground' | 'shot' | 'hunt' = 'demo';
+  private lastCamMode: 'demo' | 'preview' | 'ground' | 'shot' | 'hunt' = 'demo';
+  previewFocus = false;
 
   private tmpV = new THREE.Vector3();
   private tmpTargetPos = new THREE.Vector3();
@@ -716,7 +717,7 @@ export class GameScene3D {
   syncEntityPools(engine: GameEngine): void {
     const needsRigRebuild =
       this.characterRigs.length !== engine.players.length ||
-      engine.players.some((p, idx) => this.characterRigs[idx]?.skinId !== p.charSkin);
+      engine.players.some((p, idx) => this.characterRigs[idx]?.signature !== appearanceKey(p.appearance));
 
     if (needsRigRebuild) {
       this.characterRigs.forEach((r) => {
@@ -724,7 +725,7 @@ export class GameScene3D {
         this.scene.remove(r.root);
       });
       this.characterRigs = engine.players.map((p) => {
-        const rig = new CharacterRig(p.id, p.charSkin);
+        const rig = new CharacterRig(p.id, p.appearance);
         this.scene.add(rig.root);
         return rig;
       });
@@ -1220,8 +1221,10 @@ export class GameScene3D {
     const portrait = aspect < 1;
 
     const localAir = engine.demo ? undefined : engine.airBall(localPlayerId);
-    const mode: 'demo' | 'ground' | 'shot' | 'hunt' = engine.demo
-      ? 'demo'
+    const mode: 'demo' | 'preview' | 'ground' | 'shot' | 'hunt' = engine.demo
+      ? this.previewFocus
+        ? 'preview'
+        : 'demo'
       : !localAir
         ? 'ground'
         : localAir.kind === 'shot'
@@ -1231,7 +1234,20 @@ export class GameScene3D {
     const modeChanged = mode !== this.lastCamMode;
     this.lastCamMode = mode;
 
-    if (mode === 'demo') {
+    if (mode === 'preview') {
+      // Close-up 3D turntable camera focused on Player 0 so you see Hat/Visor/Skin/Shirt/Shorts/Shoes clearly!
+      const p0 = engine.players[0]?.p ?? { x: -6, y: 0, z: 43 };
+      const ang = Math.PI + Math.sin(time * 0.65) * 0.85;
+      const dist = portrait ? 7.2 : 6.0;
+      const offsetRight = portrait ? 0 : 1.75; // frames character neatly on the left of the customize drawer!
+      this.camera.fov = portrait ? 46 : 40;
+      this.tmpTargetPos.set(
+        p0.x + Math.sin(ang) * dist + offsetRight * 0.5,
+        p0.y + 2.55,
+        p0.z + Math.cos(ang) * dist
+      );
+      this.tmpTargetLook.set(p0.x + offsetRight, p0.y + 1.65, p0.z);
+    } else if (mode === 'demo') {
       const ang = time * 0.24;
       this.camera.fov = portrait ? 60 : 48;
       this.tmpTargetPos.set(Math.sin(ang) * 34, 20 + Math.sin(time * 0.4) * 3, 28 + Math.cos(ang) * 32);
@@ -1388,7 +1404,7 @@ export class GameScene3D {
       bv.ownerRing.visible = b.state === 'air';
       if (b.state === 'air') {
         const ownerP = engine.players[b.owner >= 0 ? b.owner : b.lastOwner];
-        const accent = ownerP ? getSkinDef(ownerP.charSkin).accent : 0x6ae2ff;
+        const accent = ownerP ? hexToNumber(ownerP.appearance.shirtColor, 0x6ae2ff) : 0x6ae2ff;
         (bv.ownerRing.material as THREE.MeshBasicMaterial).color.setHex(accent);
         bv.ownerRing.scale.setScalar(visRadius * 1.12);
         bv.ownerRing.rotation.z = time * 3;
@@ -1428,7 +1444,7 @@ export class GameScene3D {
         else if (b.frozenTimer > 0) trailMat.color.setHex(0x6ceeff);
         else {
           const ownerP = engine.players[b.owner >= 0 ? b.owner : 0];
-          trailMat.color.setHex(ownerP ? getSkinDef(ownerP.charSkin).accent : 0xffd57a);
+          trailMat.color.setHex(ownerP ? hexToNumber(ownerP.appearance.shirtColor, 0xffd57a) : 0xffd57a);
         }
       } else {
         bv.trailLine.visible = false;

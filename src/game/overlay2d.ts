@@ -1,6 +1,6 @@
 import type { I18n } from '../i18n';
 import type { FloatingCallout, GameEvent, Vec3 } from '../types';
-import { getSkinDef, POWERUP_META, TUNING } from './constants';
+import { POWERUP_META, TUNING } from './constants';
 import type { GameEngine } from './engine';
 import type { GameScene3D } from './scene3d';
 
@@ -214,7 +214,7 @@ export class Overlay2D {
       const proj = scene3d.projectToScreen(headWorld, W, H);
       if (!proj.inFront || proj.x < -40 || proj.x > W + 40 || proj.y < -30 || proj.y > H + 30) continue;
 
-      const skin = getSkinDef(p.charSkin);
+      const shirtHex = p.appearance?.shirtColor || '#48dcff';
       let icons = '';
       if (p.sprinting) icons += ' 💨';
       if (p.frozenTimer > 0) icons += ' ❄️';
@@ -231,7 +231,7 @@ export class Overlay2D {
       const by = proj.y - bh / 2;
 
       g.fillStyle = 'rgba(13, 24, 42, 0.84)';
-      g.strokeStyle = skin.jerseyHex;
+      g.strokeStyle = shirtHex;
       g.lineWidth = 2;
       this.roundRect(bx, by, bw, bh, 9);
       g.fill();
@@ -328,7 +328,7 @@ export class Overlay2D {
       }
 
       const ownerPlayer = engine.players[enemy.owner];
-      const skin = ownerPlayer ? getSkinDef(ownerPlayer.charSkin) : getSkinDef('chill');
+      const ownerColor = ownerPlayer?.appearance?.shirtColor || '#ff6475';
       const boxR = Math.max(20, Math.min(68, 260 / Math.max(2, proj.dist)));
 
       g.save();
@@ -345,7 +345,7 @@ export class Overlay2D {
       g.fillStyle = 'rgba(9, 20, 38, 0.86)';
       this.roundRect(proj.x - lw / 2, proj.y - boxR - 22, lw, 18, 6);
       g.fill();
-      g.fillStyle = skin.jerseyHex;
+      g.fillStyle = ownerColor;
       g.fillText(topLabel, proj.x, proj.y - boxR - 10);
 
       const botLabel = `+1 ${t.pointsShort} · ${d.toFixed(1)} m`;

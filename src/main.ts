@@ -2,13 +2,18 @@ import './style.css';
 import { StatusBar } from '@capacitor/status-bar';
 import { SoundFX } from './audio';
 import {
+  appearanceKey,
   BALL_SKIN_IDS,
   BALL_SKINS,
+  CHARACTER_PRESETS,
   CHARACTER_SKIN_IDS,
-  CHARACTER_SKINS,
-  getSkinDef,
+  cloneAppearance,
+  GEAR_COLOR_SWATCHES,
+  HAT_STYLES,
   POWERUP_META,
+  SKIN_COLOR_SWATCHES,
   TUNING,
+  VISOR_STYLES,
 } from './game/constants';
 import { GameEngine } from './game/engine';
 import { Overlay2D } from './game/overlay2d';
@@ -16,16 +21,32 @@ import { GameScene3D } from './game/scene3d';
 import { I18n } from './i18n';
 import { getSavedServerUrl, MultiplayerClient, saveServerUrl } from './net/client';
 import type { LobbyState, RoomSummary } from './net/protocol';
-import { loadProfile, sanitizeUsername, saveProfile } from './profile';
-import type { InputState, PlayerProfile } from './types';
+import {
+  deleteCustomLook,
+  loadProfile,
+  loadSavedLooks,
+  sanitizeUsername,
+  saveCustomLook,
+  saveProfile,
+} from './profile';
+import type {
+  CharacterAppearance,
+  HatStyle,
+  InputState,
+  PlayerProfile,
+  SavedCustomLook,
+  VisorStyle,
+} from './types';
 
 StatusBar.hide().catch(() => {});
 
 const i18n = new I18n();
 const sound = new SoundFX();
 let profile: PlayerProfile = loadProfile();
+let savedLooks: SavedCustomLook[] = loadSavedLooks();
+
 const engine = new GameEngine(3);
-engine.applyPreviewProfile(profile.name, profile.charSkin, profile.ballSkin);
+engine.applyPreviewProfile(profile.name, profile.charSkin, profile.appearance, profile.ballSkin);
 
 const glCanvas = document.getElementById('gl') as HTMLCanvasElement;
 const overlayCanvas = document.getElementById('overlay') as HTMLCanvasElement;
@@ -36,6 +57,7 @@ const overlay2d = new Overlay2D(overlayCanvas);
 const scoresEl = document.getElementById('scores') as HTMLDivElement;
 const modePillEl = document.getElementById('mode-pill') as HTMLDivElement;
 const courtPillEl = document.getElementById('court-pill') as HTMLDivElement;
+const pingPillEl = document.getElementById('ping-pill') as HTMLDivElement;
 const langBtn = document.getElementById('lang-btn') as HTMLButtonElement;
 const soundBtn = document.getElementById('sound-btn') as HTMLButtonElement;
 const resetBtn = document.getElementById('reset-btn') as HTMLButtonElement;
@@ -94,11 +116,29 @@ const leaveRoomBtn = document.getElementById('leave-room-btn') as HTMLButtonElem
 const startRoomBtn = document.getElementById('start-room-btn') as HTMLButtonElement;
 const lobbyWaitMsgEl = document.getElementById('lobby-wait-msg') as HTMLDivElement;
 
-// Customize DOM
+// Modular Customize DOM
 const usernameLabelEl = document.getElementById('username-label') as HTMLLabelElement;
 const usernameInput = document.getElementById('username-input') as HTMLInputElement;
-const charSkinLabelEl = document.getElementById('char-skin-label') as HTMLDivElement;
+const presetsSavedLabelEl = document.getElementById('presets-saved-label') as HTMLDivElement;
 const charSkinGridEl = document.getElementById('char-skin-grid') as HTMLDivElement;
+const saveLookInput = document.getElementById('save-look-input') as HTMLInputElement;
+const saveLookBtn = document.getElementById('save-look-btn') as HTMLButtonElement;
+
+const partHatLabelEl = document.getElementById('part-hat-label') as HTMLSpanElement;
+const hatStylePillsEl = document.getElementById('hat-style-pills') as HTMLDivElement;
+const hatColorRowEl = document.getElementById('hat-color-row') as HTMLDivElement;
+const partVisorLabelEl = document.getElementById('part-visor-label') as HTMLSpanElement;
+const visorStylePillsEl = document.getElementById('visor-style-pills') as HTMLDivElement;
+const visorColorRowEl = document.getElementById('visor-color-row') as HTMLDivElement;
+const partSkinLabelEl = document.getElementById('part-skin-label') as HTMLSpanElement;
+const skinColorRowEl = document.getElementById('skin-color-row') as HTMLDivElement;
+const partShirtLabelEl = document.getElementById('part-shirt-label') as HTMLSpanElement;
+const shirtColorRowEl = document.getElementById('shirt-color-row') as HTMLDivElement;
+const partShortsLabelEl = document.getElementById('part-shorts-label') as HTMLSpanElement;
+const shortsColorRowEl = document.getElementById('shorts-color-row') as HTMLDivElement;
+const partShoesLabelEl = document.getElementById('part-shoes-label') as HTMLSpanElement;
+const shoesColorRowEl = document.getElementById('shoes-color-row') as HTMLDivElement;
+
 const ballSkinLabelEl = document.getElementById('ball-skin-label') as HTMLDivElement;
 const ballSkinGridEl = document.getElementById('ball-skin-grid') as HTMLDivElement;
 const serverUrlInput = document.getElementById('server-url-input') as HTMLInputElement;
@@ -112,7 +152,6 @@ const resultScoresEl = document.getElementById('result-scores') as HTMLDivElemen
 const replayBtn = document.getElementById('replay-btn') as HTMLButtonElement;
 const menuBtn = document.getElementById('menu-btn') as HTMLButtonElement;
 
-// Runtime state
 const input: InputState = {
   joyX: 0,
   joyZ: 0,
@@ -129,8 +168,8 @@ let netErrorBanner = '';
 let pendingJoinCode = new URLSearchParams(window.location.search).get('room')?.toUpperCase() || '';
 let scoreCardValueEls: HTMLSpanElement[] = [];
 let lastScoreboardSignature = '';
+let lastNetInputSig = '';
 
-// Multiplayer WebSocket Client
 const net = new MultiplayerClient({
   onStatusChange: (status) => {
     renderNetworkStatus();
@@ -140,6 +179,16 @@ const net = new MultiplayerClient({
       switchTab('multi');
       net.joinRoom(code, profile);
     }
+    if (status !== 'connected') {
+      pingPillEl.style.display = 'none';
+    }
+  },
+  onPing: (rttMs) => {
+    pingPillEl.style.display = onlineMode ? 'block' : 'none';
+    pingPillEl.textContent = `${rttMs} ms`;
+    pingPillEl.classList.toggle('mid', rttMs >= 80 && rttMs < 150);
+    pingPillEl.classList.toggle('high', rttMs >= 150);
+    renderNetworkStatus();
   },
   onRooms: (rooms) => {
     openRooms = rooms;
@@ -155,6 +204,8 @@ const net = new MultiplayerClient({
     currentLobby = lobby;
     localPlayerId = yourSlot;
     onlineMode = true;
+    scene3d.previewFocus = false;
+    document.body.classList.remove('customizing');
     input.joyX = 0;
     input.joyZ = 0;
     input.sprint = false;
@@ -167,6 +218,10 @@ const net = new MultiplayerClient({
     engine.applySnapshot(snapshot);
     rebuildScoreboard();
     renderCourtPill();
+    if (net.pingMs !== null) {
+      pingPillEl.style.display = 'block';
+      pingPillEl.textContent = `${net.pingMs} ms`;
+    }
   },
   onState: (snapshot) => {
     if (!onlineMode) return;
@@ -183,8 +238,6 @@ const net = new MultiplayerClient({
   },
 });
 
-// --- UI RENDER HELPERS ---
-
 function switchTab(tab: 'solo' | 'multi' | 'customize'): void {
   menuTabsEl.querySelectorAll('button').forEach((b) => {
     b.classList.toggle('active', b.dataset.tab === tab);
@@ -193,6 +246,11 @@ function switchTab(tab: 'solo' | 'multi' | 'customize'): void {
     const panel = document.getElementById(`panel-${name}`);
     if (panel) panel.classList.toggle('active', name === tab);
   });
+  const isCust = tab === 'customize';
+  scene3d.previewFocus = isCust && engine.demo;
+  engine.previewPosePlayer0 = isCust && engine.demo;
+  document.body.classList.toggle('customizing', isCust);
+
   if (tab === 'multi') {
     if (net.status === 'disconnected') net.connect();
     else if (net.status === 'connected') net.listRooms();
@@ -207,17 +265,18 @@ menuTabsEl.addEventListener('click', (e) => {
 });
 
 function rebuildScoreboard(): void {
-  const sig = engine.players.map((p) => `${p.id}:${p.name}:${p.charSkin}`).join('|');
+  const sig = engine.players
+    .map((p) => `${p.id}:${p.name}:${p.appearance?.shirtColor ?? ''}`)
+    .join('|');
   if (sig === lastScoreboardSignature && scoreCardValueEls.length === engine.players.length) return;
   lastScoreboardSignature = sig;
 
   scoresEl.innerHTML = '';
   scoreCardValueEls = [];
   for (const p of engine.players) {
-    const skin = getSkinDef(p.charSkin);
     const card = document.createElement('div');
     card.className = 'score-card';
-    card.style.borderBottomColor = skin.jerseyHex;
+    card.style.borderBottomColor = p.appearance?.shirtColor || '#48dcff';
 
     const name = document.createElement('span');
     name.className = 'p-name';
@@ -237,17 +296,74 @@ function renderCourtPill(): void {
   courtPillEl.textContent = i18n.t.courtNames[engine.courtTheme];
 }
 
-function renderCustomizationGrids(): void {
+function renderColorRow(
+  el: HTMLDivElement,
+  field: keyof CharacterAppearance,
+  swatches: string[],
+  currentHex: string
+): void {
+  const cur = currentHex.toLowerCase();
+  el.innerHTML =
+    swatches
+      .map(
+        (hex) =>
+          `<button type="button" class="col-dot ${cur === hex.toLowerCase() ? 'active' : ''}" data-field="${field}" data-hex="${hex}" style="background:${hex}" aria-label="${hex}"></button>`
+      )
+      .join('') +
+    `<input type="color" class="col-picker" data-field="${field}" value="${cur}" title="Custom Color" />`;
+}
+
+function renderModularCustomizer(): void {
   const t = i18n.t;
-  charSkinGridEl.innerHTML = CHARACTER_SKIN_IDS.map((id) => {
-    const s = CHARACTER_SKINS[id];
-    const active = profile.charSkin === id ? 'active' : '';
-    return `<button type="button" class="skin-chip ${active}" data-char="${id}">
-      <span class="swatch" style="background:${s.jerseyHex}">${s.icon}</span>
-      <span>${t.charSkinNames[id]}</span>
+  const app = profile.appearance;
+  const curKey = appearanceKey(app);
+
+  // 1. Presets + User's Saved Custom Looks right alongside each other!
+  const savedHtml = savedLooks
+    .map((look) => {
+      const active = appearanceKey(look.appearance) === curKey ? 'active' : '';
+      return `<div class="preset-pill ${active}" data-saved="${look.id}">
+        <span class="dot" style="background:${look.appearance.shirtColor}"></span>
+        <span>⭐ ${look.name}</span>
+        <button type="button" class="preset-del" data-del="${look.id}" title="Delete">×</button>
+      </div>`;
+    })
+    .join('');
+
+  const presetsHtml = CHARACTER_SKIN_IDS.map((id) => {
+    const p = CHARACTER_PRESETS[id];
+    const active = appearanceKey(p.appearance) === curKey ? 'active' : '';
+    return `<button type="button" class="preset-pill ${active}" data-preset="${id}">
+      <span class="dot" style="background:${p.appearance.shirtColor}"></span>
+      <span>${p.icon} ${t.charSkinNames[id]}</span>
     </button>`;
   }).join('');
 
+  charSkinGridEl.innerHTML = savedHtml + presetsHtml;
+
+  // 2. Hat style pills + Hat color swatches
+  hatStylePillsEl.innerHTML = HAT_STYLES.map(
+    (h) =>
+      `<button type="button" class="style-pill ${app.hat === h ? 'active' : ''}" data-hat="${h}">${t.hatNames[h]}</button>`
+  ).join('');
+  hatColorRowEl.style.display = app.hat === 'none' ? 'none' : 'flex';
+  renderColorRow(hatColorRowEl, 'hatColor', GEAR_COLOR_SWATCHES, app.hatColor);
+
+  // 3. Visor style pills + Visor color swatches
+  visorStylePillsEl.innerHTML = VISOR_STYLES.map(
+    (v) =>
+      `<button type="button" class="style-pill ${app.visor === v ? 'active' : ''}" data-visor="${v}">${t.visorNames[v]}</button>`
+  ).join('');
+  visorColorRowEl.style.display = app.visor === 'none' ? 'none' : 'flex';
+  renderColorRow(visorColorRowEl, 'visorColor', GEAR_COLOR_SWATCHES, app.visorColor);
+
+  // 4. Skin, Shirt, Shorts, Shoes color rows
+  renderColorRow(skinColorRowEl, 'skinColor', SKIN_COLOR_SWATCHES, app.skinColor);
+  renderColorRow(shirtColorRowEl, 'shirtColor', GEAR_COLOR_SWATCHES, app.shirtColor);
+  renderColorRow(shortsColorRowEl, 'shortsColor', GEAR_COLOR_SWATCHES, app.shortsColor);
+  renderColorRow(shoesColorRowEl, 'shoesColor', GEAR_COLOR_SWATCHES, app.shoesColor);
+
+  // 5. Ball Skins
   ballSkinGridEl.innerHTML = BALL_SKIN_IDS.map((id) => {
     const b = BALL_SKINS[id];
     const active = profile.ballSkin === id ? 'active' : '';
@@ -264,8 +380,9 @@ function renderNetworkStatus(): void {
     netStatusEl.className = 'net-status err';
     netStatusEl.textContent = netErrorBanner;
   } else if (net.status === 'connected') {
+    const pingPart = net.pingMs !== null ? ` · ${net.pingMs}ms` : '';
     netStatusEl.className = 'net-status ok';
-    netStatusEl.textContent = `● Online (${openRooms.length} ${t.publicRoomsTitle.toLowerCase()})`;
+    netStatusEl.textContent = `● Online${pingPart} (${openRooms.length} ${t.publicRoomsTitle.toLowerCase()})`;
   } else if (net.status === 'connecting') {
     netStatusEl.className = 'net-status';
     netStatusEl.textContent = t.connecting;
@@ -311,10 +428,10 @@ function renderLobbyView(): void {
   const isHost = currentLobby.hostId === net.clientId;
 
   const rows: string[] = currentLobby.players.map((lp) => {
-    const skin = getSkinDef(lp.charSkin);
+    const shirtHex = lp.appearance?.shirtColor || '#48dcff';
     const ball = BALL_SKINS[lp.ballSkin];
-    return `<div class="lobby-player-row" style="border-left-color:${skin.jerseyHex}">
-      <span>${skin.icon} ${ball.icon} ${lp.name}</span>
+    return `<div class="lobby-player-row" style="border-left-color:${shirtHex}">
+      <span>${ball.icon} ${lp.name}</span>
       <span class="lobby-tag">${lp.isHost ? t.hostTag : t.readyTag}</span>
     </div>`;
   });
@@ -369,7 +486,6 @@ function renderStaticText(): void {
   if (shootLbl) shootLbl.textContent = t.btnShoot;
   if (huntLbl) huntLbl.textContent = t.btnHunt;
 
-  // Tabs
   const tabs = menuTabsEl.querySelectorAll('button');
   if (tabs[0]) tabs[0].textContent = t.tabSolo;
   if (tabs[1]) tabs[1].textContent = t.tabMulti;
@@ -378,7 +494,15 @@ function renderStaticText(): void {
   // Customize labels
   usernameLabelEl.textContent = t.usernameLabel;
   usernameInput.placeholder = t.usernamePlaceholder;
-  charSkinLabelEl.textContent = t.charSkinLabel;
+  presetsSavedLabelEl.textContent = t.presetsAndSavedLabel;
+  saveLookInput.placeholder = t.saveLookPlaceholder;
+  saveLookBtn.textContent = t.saveLookBtn;
+  partHatLabelEl.textContent = `🎩 ${t.partHat}`;
+  partVisorLabelEl.textContent = `🕶️ ${t.partVisor}`;
+  partSkinLabelEl.textContent = `🧑 ${t.partSkin}`;
+  partShirtLabelEl.textContent = `👕 ${t.partShirt}`;
+  partShortsLabelEl.textContent = `🩳 ${t.partShorts}`;
+  partShoesLabelEl.textContent = `👟 ${t.partShoes}`;
   ballSkinLabelEl.textContent = t.ballSkinLabel;
 
   // Multiplayer labels
@@ -397,7 +521,7 @@ function renderStaticText(): void {
     .map((r) => `<div class="rule-box"><strong>${r.icon} ${r.title}</strong><span>${r.desc}</span></div>`)
     .join('');
 
-  renderCustomizationGrids();
+  renderModularCustomizer();
   renderCourtPill();
   renderOpenRooms();
   renderLobbyView();
@@ -411,17 +535,16 @@ serverUrlInput.value = getSavedServerUrl();
 i18n.onChange(() => renderStaticText());
 renderStaticText();
 
-// Auto-connect if launched via invite URL (?room=XXXX)
 if (pendingJoinCode) {
   switchTab('multi');
 }
 
-// --- CUSTOMIZATION HANDLERS ---
+// --- MODULAR CUSTOMIZATION EVENTS ---
 
 function commitProfile(): void {
   saveProfile(profile);
   if (engine.demo) {
-    engine.applyPreviewProfile(profile.name, profile.charSkin, profile.ballSkin);
+    engine.applyPreviewProfile(profile.name, profile.charSkin, profile.appearance, profile.ballSkin);
     lastScoreboardSignature = '';
     rebuildScoreboard();
   }
@@ -435,13 +558,112 @@ usernameInput.addEventListener('input', () => {
   commitProfile();
 });
 
+// Select preset, select saved custom look, or delete saved custom look
 charSkinGridEl.addEventListener('click', (e) => {
-  const btn = (e.target as HTMLElement).closest('button[data-char]') as HTMLButtonElement | null;
+  const target = e.target as HTMLElement;
+  const delBtn = target.closest('button[data-del]') as HTMLButtonElement | null;
+  if (delBtn) {
+    e.stopPropagation();
+    savedLooks = deleteCustomLook(delBtn.dataset.del || '');
+    renderModularCustomizer();
+    return;
+  }
+
+  const savedEl = target.closest('[data-saved]') as HTMLElement | null;
+  if (savedEl) {
+    const found = savedLooks.find((l) => l.id === savedEl.dataset.saved);
+    if (found) {
+      sound.unlock();
+      profile = { ...profile, appearance: cloneAppearance(found.appearance) };
+      renderModularCustomizer();
+      commitProfile();
+    }
+    return;
+  }
+
+  const presetBtn = target.closest('button[data-preset]') as HTMLButtonElement | null;
+  if (presetBtn) {
+    const id = presetBtn.dataset.preset as PlayerProfile['charSkin'];
+    const preset = CHARACTER_PRESETS[id];
+    if (preset) {
+      sound.unlock();
+      profile = {
+        ...profile,
+        charSkin: id,
+        appearance: cloneAppearance(preset.appearance),
+      };
+      renderModularCustomizer();
+      commitProfile();
+    }
+  }
+});
+
+// Save current custom character alongside presets!
+saveLookBtn.addEventListener('click', () => {
+  sound.unlock();
+  savedLooks = saveCustomLook(saveLookInput.value, profile.appearance);
+  saveLookInput.value = '';
+  renderModularCustomizer();
+});
+
+// Hat & Visor style pickers
+hatStylePillsEl.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest('button[data-hat]') as HTMLButtonElement | null;
   if (!btn) return;
   sound.unlock();
-  profile = { ...profile, charSkin: btn.dataset.char as PlayerProfile['charSkin'] };
-  renderCustomizationGrids();
+  profile = {
+    ...profile,
+    appearance: { ...profile.appearance, hat: btn.dataset.hat as HatStyle },
+  };
+  renderModularCustomizer();
   commitProfile();
+});
+
+visorStylePillsEl.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest('button[data-visor]') as HTMLButtonElement | null;
+  if (!btn) return;
+  sound.unlock();
+  profile = {
+    ...profile,
+    appearance: { ...profile.appearance, visor: btn.dataset.visor as VisorStyle },
+  };
+  renderModularCustomizer();
+  commitProfile();
+});
+
+// Delegated swatch clicks & custom color picker changes across all 6 part rows!
+const partsContainer = document.querySelector('.parts-builder') as HTMLDivElement;
+partsContainer.addEventListener('click', (e) => {
+  const btn = (e.target as HTMLElement).closest('button[data-field]') as HTMLButtonElement | null;
+  if (!btn) return;
+  sound.unlock();
+  const field = btn.dataset.field as keyof CharacterAppearance;
+  const hex = btn.dataset.hex;
+  if (!field || !hex) return;
+  profile = {
+    ...profile,
+    appearance: { ...profile.appearance, [field]: hex },
+  };
+  renderModularCustomizer();
+  commitProfile();
+});
+
+partsContainer.addEventListener('input', (e) => {
+  const picker = (e.target as HTMLElement).closest('input[data-field]') as HTMLInputElement | null;
+  if (!picker) return;
+  const field = picker.dataset.field as keyof CharacterAppearance;
+  if (!field) return;
+  profile = {
+    ...profile,
+    appearance: { ...profile.appearance, [field]: picker.value },
+  };
+  commitProfile();
+});
+
+partsContainer.addEventListener('change', (e) => {
+  const picker = (e.target as HTMLElement).closest('input[data-field]') as HTMLInputElement | null;
+  if (!picker) return;
+  renderModularCustomizer();
 });
 
 ballSkinGridEl.addEventListener('click', (e) => {
@@ -449,7 +671,7 @@ ballSkinGridEl.addEventListener('click', (e) => {
   if (!btn) return;
   sound.unlock();
   profile = { ...profile, ballSkin: btn.dataset.ball as PlayerProfile['ballSkin'] };
-  renderCustomizationGrids();
+  renderModularCustomizer();
   commitProfile();
 });
 
@@ -479,6 +701,9 @@ function startSoloMatch(): void {
   onlineMode = false;
   localPlayerId = 0;
   currentLobby = null;
+  scene3d.previewFocus = false;
+  document.body.classList.remove('customizing');
+  pingPillEl.style.display = 'none';
   input.joyX = 0;
   input.joyZ = 0;
   input.sprint = false;
@@ -501,11 +726,16 @@ function returnToMenu(): void {
   }
   onlineMode = false;
   localPlayerId = 0;
+  pingPillEl.style.display = 'none';
   document.body.classList.add('demo');
   introEl.style.display = 'block';
   resultEl.style.display = 'none';
   overlay2d.clear();
   engine.reset(selectedPlayerCount, true, profile);
+  const custTabActive = document.getElementById('panel-customize')?.classList.contains('active');
+  scene3d.previewFocus = !!custTabActive;
+  engine.previewPosePlayer0 = !!custTabActive;
+  document.body.classList.toggle('customizing', !!custTabActive);
   renderCourtPill();
   renderLobbyView();
   lastScoreboardSignature = '';
@@ -522,15 +752,12 @@ resetBtn.addEventListener('click', () => {
 replayBtn.addEventListener('click', () => {
   sound.unlock();
   if (onlineMode && currentLobby) {
-    if (currentLobby.hostId === net.clientId) {
-      net.rematch();
-    }
+    if (currentLobby.hostId === net.clientId) net.rematch();
   } else {
     startSoloMatch();
   }
 });
 
-// Online room actions
 createRoomBtn.addEventListener('click', () => {
   sound.unlock();
   netErrorBanner = '';
@@ -608,7 +835,24 @@ soundBtn.addEventListener('click', () => {
   renderStaticText();
 });
 
-// --- IN-GAME ACTIONS (DISPATCHES LOCALLY OR OVER WEBSOCKET) ---
+// --- IN-GAME ACTIONS & IMMEDIATE NETWORK INPUT FLUSH ---
+
+function flushNetInput(force = false): void {
+  if (!onlineMode) return;
+  const steerLR =
+    (input.keys['d'] || input.keys['D'] || input.keys['ArrowRight'] ? 1 : 0) -
+    (input.keys['a'] || input.keys['A'] || input.keys['ArrowLeft'] ? 1 : 0);
+  const steerUD =
+    (input.keys['w'] || input.keys['W'] || input.keys['ArrowUp'] ? 1 : 0) -
+    (input.keys['s'] || input.keys['S'] || input.keys['ArrowDown'] ? 1 : 0);
+  const joyX = Math.max(-1, Math.min(1, Number((input.joyX + steerLR).toFixed(2))));
+  const joyZ = Math.max(-1, Math.min(1, Number((input.joyZ + steerUD).toFixed(2))));
+  const sprint = !!(input.sprint || input.keys['Shift']);
+  const sig = `${joyX}|${joyZ}|${sprint ? 1 : 0}|${steerLR}|${steerUD}`;
+  if (!force && sig === lastNetInputSig) return;
+  lastNetInputSig = sig;
+  net.send({ type: 'input', joyX, joyZ, sprint, steerLR, steerUD });
+}
 
 function dispatchAction(action: 'shoot' | 'hunt' | 'slap' | 'boost' | 'feint' | 'turbo'): void {
   sound.unlock();
@@ -640,7 +884,7 @@ skillBrakeBtn.addEventListener('click', (e) => {
   dispatchAction('feint');
 });
 
-// --- TOUCH SPRINT HOLD BUTTON ---
+// Touch Sprint Button
 let sprintPointerId: number | null = null;
 sprintBtn.addEventListener('pointerdown', (e) => {
   sound.unlock();
@@ -648,17 +892,19 @@ sprintBtn.addEventListener('pointerdown', (e) => {
   sprintBtn.setPointerCapture(e.pointerId);
   input.sprint = true;
   sprintBtn.classList.add('active');
+  flushNetInput();
 });
 const releaseSprint = (e: PointerEvent) => {
   if (sprintPointerId !== e.pointerId) return;
   sprintPointerId = null;
   input.sprint = false;
   sprintBtn.classList.remove('active');
+  flushNetInput();
 };
 sprintBtn.addEventListener('pointerup', releaseSprint);
 sprintBtn.addEventListener('pointercancel', releaseSprint);
 
-// --- VIRTUAL JOYSTICK ---
+// Virtual Joystick
 let joyPointerId: number | null = null;
 function updateJoystick(e: PointerEvent): void {
   const rect = joyEl.getBoundingClientRect();
@@ -681,6 +927,7 @@ joyEl.addEventListener('pointerdown', (e) => {
   joyPointerId = e.pointerId;
   joyEl.setPointerCapture(e.pointerId);
   updateJoystick(e);
+  flushNetInput();
 });
 joyEl.addEventListener('pointermove', (e) => {
   if (joyPointerId === e.pointerId) updateJoystick(e);
@@ -691,11 +938,12 @@ const resetJoy = (e: PointerEvent) => {
   input.joyX = 0;
   input.joyZ = 0;
   knobEl.style.transform = '';
+  flushNetInput();
 };
 joyEl.addEventListener('pointerup', resetJoy);
 joyEl.addEventListener('pointercancel', resetJoy);
 
-// --- 3D BALL TOUCH/MOUSE STEERING ---
+// 3D Ball Touch/Mouse Steering
 interface DragState {
   id: number;
   x: number;
@@ -799,13 +1047,13 @@ glCanvas.addEventListener('pointercancel', (e) => {
   }
 });
 
-// --- KEYBOARD CONTROLS ---
+// Keyboard Controls (with immediate WS input flush!)
 window.addEventListener('keydown', (e) => {
-  // Ignore hotkeys while typing username or room code
   if ((document.activeElement as HTMLElement)?.tagName === 'INPUT') return;
 
   input.keys[e.key] = true;
   if (e.key === 'Shift') sprintBtn.classList.add('active');
+  flushNetInput();
 
   if (engine.demo) {
     if (e.code === 'Enter') startSoloMatch();
@@ -819,20 +1067,14 @@ window.addEventListener('keydown', (e) => {
     if (air?.kind === 'hunt') dispatchAction('turbo');
     else if (!air) dispatchAction('shoot');
   }
-  if ((e.key === 'e' || e.key === 'E') && !e.repeat) {
-    dispatchAction('hunt');
-  }
-  if ((e.key === 'q' || e.key === 'Q') && !e.repeat) {
-    dispatchAction('slap');
-  }
+  if ((e.key === 'e' || e.key === 'E') && !e.repeat) dispatchAction('hunt');
+  if ((e.key === 'q' || e.key === 'Q') && !e.repeat) dispatchAction('slap');
   if ((e.key === 'f' || e.key === 'F') && !e.repeat) {
     const air = engine.airBall(localPlayerId);
     if (air?.kind === 'hunt') dispatchAction('turbo');
     else dispatchAction('boost');
   }
-  if ((e.key === 'g' || e.key === 'G') && !e.repeat) {
-    dispatchAction('feint');
-  }
+  if ((e.key === 'g' || e.key === 'G') && !e.repeat) dispatchAction('feint');
 });
 
 window.addEventListener('keyup', (e) => {
@@ -840,6 +1082,7 @@ window.addEventListener('keyup', (e) => {
   if (e.key === 'Shift' && sprintPointerId === null) {
     sprintBtn.classList.remove('active');
   }
+  flushNetInput();
 });
 
 function handleResize(): void {
@@ -893,9 +1136,7 @@ function playAudioForEvents(events: ReturnType<GameEngine['drainEvents']>): void
         if (isLocal) sound.playTurbo();
         break;
       case 'powerup_pickup':
-        if (ev.powerUp && (isLocal || ev.powerUp === 'freeze')) {
-          sound.playPowerUp(ev.powerUp);
-        }
+        if (ev.powerUp && (isLocal || ev.powerUp === 'freeze')) sound.playPowerUp(ev.powerUp);
         break;
       case 'halo_zap':
       case 'halo_deflect':
@@ -934,12 +1175,10 @@ function updateHud(): void {
     leftControlsEl.style.visibility = localAir ? 'hidden' : 'visible';
     actionsEl.style.visibility = localAir ? 'hidden' : 'visible';
 
-    // Stamina gauge (ground players only!)
     const stamPct = Math.max(0, Math.min(100, (pLocal.stamina / TUNING.staminaMax) * 100));
     staminaFillEl.style.width = `${stamPct.toFixed(1)}%`;
     staminaFillEl.classList.toggle('exhausted', pLocal.staminaExhausted);
 
-    // Shoot / Hunt / Slap button states
     const canS = engine.canShoot(localPlayerId);
     const canH = engine.canHunt(localPlayerId);
     const canSlapNow = engine.canSlap(localPlayerId);
@@ -952,13 +1191,8 @@ function updateHud(): void {
     huntBtn.classList.toggle('pulse-ready', canH);
     slapBtn.classList.toggle('pulse-ready', canSlapNow);
 
-    if (pLocal.slapCooldown > 0.05) {
-      slapSubEl.textContent = `${Math.ceil(pLocal.slapCooldown)}s`;
-    } else {
-      slapSubEl.textContent = 'Q';
-    }
+    slapSubEl.textContent = pLocal.slapCooldown > 0.05 ? `${Math.ceil(pLocal.slapCooldown)}s` : 'Q';
 
-    // Hint text
     let hintText = '';
     if (engine.statusBannerTimer > 0 && engine.statusBanner) {
       hintText =
@@ -972,7 +1206,6 @@ function updateHud(): void {
     hintEl.style.display = hintText ? 'block' : 'none';
     hintEl.textContent = hintText;
 
-    // Flight maneuver skill bar
     if (localAir) {
       skillsEl.style.display = 'flex';
       if (localAir.kind === 'hunt') {
@@ -995,7 +1228,6 @@ function updateHud(): void {
       skillsEl.style.display = 'none';
     }
 
-    // Active Power-up Status Pills
     const activePills: Array<{ icon: string; name: string; color: string; pct: number }> = [];
     const lightLeft = Math.max(pLocal.lightningTimer, localAir?.lightningTimer ?? 0);
     const haloLeft = Math.max(pLocal.haloTimer, localAir?.haloTimer ?? 0);
@@ -1036,7 +1268,6 @@ function updateHud(): void {
       .join('');
   }
 
-  // Victory modal
   if (engine.winner !== null && !shownWinModal) {
     shownWinModal = true;
     const winPlayer = engine.players[engine.winner];
@@ -1045,9 +1276,9 @@ function updateHud(): void {
     const ranked = [...engine.players].sort((a, b) => b.score - a.score);
     resultScoresEl.innerHTML = ranked
       .map((p) => {
-        const skin = getSkinDef(p.charSkin);
-        return `<div class="result-row" style="border-left-color:${skin.jerseyHex}">
-          <span>${skin.icon} ${p.name}</span>
+        const shirtHex = p.appearance?.shirtColor || '#48dcff';
+        return `<div class="result-row" style="border-left-color:${shirtHex}">
+          <span>${p.name}</span>
           <span>${p.score} ${t.pointsShort}</span>
         </div>`;
       })
@@ -1071,29 +1302,15 @@ function loop(now: number): void {
   const sec = now / 1000;
 
   if (onlineMode) {
-    // Send compact local input packets to authoritative server at ~30Hz
     netInputAccum += dt;
-    if (netInputAccum >= 0.032) {
+    if (netInputAccum >= 0.025) {
       netInputAccum = 0;
-      const steerLR =
-        (input.keys['d'] || input.keys['D'] || input.keys['ArrowRight'] ? 1 : 0) -
-        (input.keys['a'] || input.keys['A'] || input.keys['ArrowLeft'] ? 1 : 0);
-      const steerUD =
-        (input.keys['w'] || input.keys['W'] || input.keys['ArrowUp'] ? 1 : 0) -
-        (input.keys['s'] || input.keys['S'] || input.keys['ArrowDown'] ? 1 : 0);
-      const joyX = Math.max(-1, Math.min(1, input.joyX + steerLR));
-      const joyZ = Math.max(-1, Math.min(1, input.joyZ + steerUD));
-      net.send({
-        type: 'input',
-        joyX,
-        joyZ,
-        sprint: !!(input.sprint || input.keys['Shift']),
-        steerLR,
-        steerUD,
-      });
+      flushNetInput(false);
     }
-    // Smooth local camera bank decay while in online Hunt mode
-    engine.playerBanks[localPlayerId] = (engine.playerBanks[localPlayerId] ?? 0) * Math.pow(0.06, dt);
+    // Smooth 60fps visual extrapolation between server snapshots!
+    engine.extrapolateVisual(dt);
+    engine.playerBanks[localPlayerId] =
+      (engine.playerBanks[localPlayerId] ?? 0) * Math.pow(0.06, dt);
     engine.shakeEnergy = Math.max(0, engine.shakeEnergy - dt * 2.4);
   } else {
     engine.step(dt, input);
