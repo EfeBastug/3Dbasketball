@@ -26,14 +26,24 @@ export class CharacterRig {
   readonly signature: string;
 
   private accentHexNum: number;
+  private baseSkinColor: number;
+  private baseShirtColor: number;
+  private skinMat: THREE.MeshToonMaterial;
+  private shirtMat: THREE.MeshToonMaterial;
   private leftArm = new THREE.Group();
   private rightArm = new THREE.Group();
   private rightHandMesh!: THREE.Mesh;
   private slapWaveMesh!: THREE.Mesh;
+  private giantSlapPivot = new THREE.Group();
+  private giantSlapArm!: THREE.Mesh;
+  private giantSlapHand = new THREE.Group();
+  private stunStarsGroup = new THREE.Group();
   private leftLeg = new THREE.Group();
   private rightLeg = new THREE.Group();
   private leftPupil: THREE.Mesh;
   private rightPupil: THREE.Mesh;
+  private leftBrow!: THREE.Mesh;
+  private rightBrow!: THREE.Mesh;
   private mouthMesh: THREE.Mesh;
 
   private groundRing: THREE.Mesh;
@@ -52,6 +62,8 @@ export class CharacterRig {
     const visorCol = hexToNumber(appearance.visorColor, 0x4ef6ff);
 
     this.accentHexNum = shirtCol;
+    this.baseSkinColor = skinCol;
+    this.baseShirtColor = shirtCol;
     const toonRamp = getToonGradient();
     const makeToon = (color: number) =>
       new THREE.MeshToonMaterial({ color, gradientMap: toonRamp });
@@ -59,6 +71,8 @@ export class CharacterRig {
     const shirtMat = makeToon(shirtCol);
     const shortsMat = makeToon(shortsCol);
     const skinMat = makeToon(skinCol);
+    this.shirtMat = shirtMat;
+    this.skinMat = skinMat;
     const shoeMat = makeToon(shoesCol);
     const hatMat = makeToon(hatCol);
     const visorMat = makeToon(visorCol);
@@ -179,21 +193,70 @@ export class CharacterRig {
     this.rightArm = buildArm(1);
     this.torsoGroup.add(this.leftArm, this.rightArm);
 
-    // Comic crescent slap swoosh arc
-    const arcGeo = new THREE.RingGeometry(0.95, 1.65, 18, 1, -Math.PI * 0.35, Math.PI * 0.85);
+    // GIANT EXTENDING CARTOON SLAP HAND + WIDE SWEEP ARC (reaches ~5.2m outward!)
+    const arcGeo = new THREE.RingGeometry(2.2, 5.1, 22, 1, -Math.PI * 0.42, Math.PI * 0.92);
     arcGeo.rotateX(-Math.PI / 2);
     this.slapWaveMesh = new THREE.Mesh(
       arcGeo,
       new THREE.MeshBasicMaterial({
-        color: 0xffd75e,
+        color: 0xff62b0,
         transparent: true,
-        opacity: 0.88,
+        opacity: 0.78,
         side: THREE.DoubleSide,
       })
     );
-    this.slapWaveMesh.position.set(0, 1.68, -0.35);
+    this.slapWaveMesh.position.set(0, 1.7, -0.35);
     this.slapWaveMesh.visible = false;
     this.torsoGroup.add(this.slapWaveMesh);
+
+    this.giantSlapPivot.position.set(0.35, 1.72, -0.2);
+    // Stretchy rubber slap arm extending along -Z
+    this.giantSlapArm = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.14, 1, 10), skinMat);
+    this.giantSlapArm.rotation.x = Math.PI / 2;
+    this.giantSlapArm.position.set(0, 0, -0.5);
+    addOutline(this.giantSlapArm, 1.09);
+    this.giantSlapPivot.add(this.giantSlapArm);
+
+    // GIANT cartoon open-palm hand with 5 chunky splayed fingers!
+    const palm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.15, 1.1), skinMat);
+    addOutline(palm, 1.08);
+    this.giantSlapHand.add(palm);
+
+    const fingerOffsets = [
+      [-0.36, 0.72, 0.2],
+      [-0.12, 0.84, 0.08],
+      [0.14, 0.84, -0.05],
+      [0.36, 0.7, -0.18],
+    ];
+    for (const [fz, fy, rot] of fingerOffsets) {
+      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.52, 5, 8), skinMat);
+      finger.position.set(0, fy, fz);
+      finger.rotation.x = rot;
+      addOutline(finger, 1.09);
+      this.giantSlapHand.add(finger);
+    }
+    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.42, 5, 8), skinMat);
+    thumb.position.set(0, 0.15, 0.68);
+    thumb.rotation.x = 0.95;
+    addOutline(thumb, 1.09);
+    this.giantSlapHand.add(thumb);
+
+    this.giantSlapPivot.add(this.giantSlapHand);
+    this.giantSlapPivot.visible = false;
+    this.torsoGroup.add(this.giantSlapPivot);
+
+    // Dizzy spinning stars when STUNNED for 1 second!
+    this.stunStarsGroup.position.y = 3.25;
+    const starMat = new THREE.MeshBasicMaterial({ color: 0xffe44d });
+    for (let s = 0; s < 3; s++) {
+      const ang = (s / 3) * Math.PI * 2;
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), starMat);
+      star.position.set(Math.cos(ang) * 0.72, 0, Math.sin(ang) * 0.72);
+      addOutline(star, 1.15);
+      this.stunStarsGroup.add(star);
+    }
+    this.stunStarsGroup.visible = false;
+    this.root.add(this.stunStarsGroup);
 
     // Spring-mounted Bobblehead
     this.headPivot.position.set(0, 2.08, 0);
@@ -227,6 +290,8 @@ export class CharacterRig {
       brow.position.set(side * 0.17, 0.65, -0.4);
       brow.rotation.z = side * -0.14;
       this.headPivot.add(brow);
+      if (side === -1) this.leftBrow = brow;
+      else this.rightBrow = brow;
       return pupil;
     };
 
@@ -469,10 +534,47 @@ export class CharacterRig {
     isLocalPlayer: boolean,
     time: number
   ): void {
-    this.root.position.set(p.p.x, p.p.y, p.p.z);
+    const isEnraged = p.enragedTimer > 0;
+    // Angry red shake when ENRAGED!
+    const rageShakeX = isEnraged ? Math.sin(time * 55) * 0.05 : 0;
+    const rageShakeZ = isEnraged ? Math.cos(time * 49) * 0.05 : 0;
+    this.root.position.set(p.p.x + rageShakeX, p.p.y, p.p.z + rageShakeZ);
+
+    // Turn character BRIGHT FURIOUS RED + angry V-shaped eyebrows when ENRAGED!
+    if (isEnraged) {
+      const pulse = 0.55 + Math.sin(time * 18) * 0.25;
+      this.skinMat.color.setHex(0xff2c2c);
+      this.skinMat.emissive.setHex(0xd40000);
+      this.skinMat.emissiveIntensity = pulse;
+      this.shirtMat.color.setHex(0xd91414);
+      this.shirtMat.emissive.setHex(0xff1e00);
+      this.shirtMat.emissiveIntensity = pulse * 0.65;
+      this.leftBrow.rotation.z = -0.52;
+      this.rightBrow.rotation.z = 0.52;
+    } else {
+      this.skinMat.color.setHex(this.baseSkinColor);
+      this.skinMat.emissive.setHex(0x000000);
+      this.skinMat.emissiveIntensity = 0;
+      this.shirtMat.color.setHex(this.baseShirtColor);
+      this.shirtMat.emissive.setHex(0x000000);
+      this.shirtMat.emissiveIntensity = 0;
+      this.leftBrow.rotation.z = 0.14;
+      this.rightBrow.rotation.z = -0.14;
+    }
+
+    // Orbiting dizzy stars during 1-second stun!
+    this.stunStarsGroup.visible = p.stunTimer > 0;
+    if (p.stunTimer > 0) {
+      this.stunStarsGroup.rotation.y = time * 8.5;
+      this.stunStarsGroup.position.y = 3.25 + Math.sin(time * 12) * 0.1;
+    }
 
     const ringMat = this.groundRing.material as THREE.MeshBasicMaterial;
-    if (isLocalPlayer && holdingBall && outsideArc) {
+    if (isEnraged) {
+      this.groundRing.scale.setScalar(1.22 + Math.sin(time * 14) * 0.1);
+      ringMat.color.setHex(0xff2424);
+      ringMat.opacity = 0.96;
+    } else if (isLocalPlayer && holdingBall && outsideArc) {
       this.groundRing.scale.setScalar(1 + Math.sin(time * 8) * 0.08);
       ringMat.color.setHex(0xffe159);
       ringMat.opacity = 0.95;
@@ -547,6 +649,7 @@ export class CharacterRig {
 
     const swing = isFrozen ? 0 : Math.sin(p.walkPhase) * Math.min(1.25, moving);
     this.slapWaveMesh.visible = false;
+    this.giantSlapPivot.visible = false;
     this.rightHandMesh.scale.setScalar(1);
 
     if (p.flopTimer > 0) {
@@ -558,17 +661,33 @@ export class CharacterRig {
       this.rightLeg.rotation.x = -Math.cos(time * 24) * 0.95;
     } else if (p.slapAnimTimer > 0) {
       const prog = 1 - p.slapAnimTimer / TUNING.slapAnimDuration;
-      this.rightArm.rotation.z = 1.45;
-      this.rightArm.rotation.x = -1.4 + Math.sin(prog * Math.PI) * 0.4;
-      this.rightArm.rotation.y =
-        prog < 0.22 ? -0.9 : -0.9 + 2.5 * Math.min(1, (prog - 0.22) / 0.38);
-      this.rightHandMesh.scale.setScalar(1 + Math.sin(prog * Math.PI) * 1.35);
+      // GIANT EXTENDING CARTOON SLAP ARM shooting ~5.2m outward and whipping across!
+      this.giantSlapPivot.visible = true;
+      const extendCurve =
+        prog < 0.2
+          ? prog / 0.2
+          : prog < 0.72
+            ? 1.0
+            : Math.max(0, 1 - (prog - 0.72) / 0.28);
+      const reach = 1.0 + extendCurve * 4.2;
+      const sweepYaw =
+        prog < 0.18
+          ? -1.15
+          : -1.15 + 2.45 * Math.min(1, (prog - 0.18) / 0.42);
 
+      this.giantSlapPivot.rotation.y = sweepYaw;
+      this.giantSlapArm.scale.set(1, reach, 1);
+      this.giantSlapArm.position.set(0, 0, -reach * 0.5);
+      this.giantSlapHand.position.set(0, 0, -reach - 0.35);
+      const handPop = 0.9 + Math.sin(Math.min(1, prog * 1.35) * Math.PI) * 0.85;
+      this.giantSlapHand.scale.setScalar(handPop);
+
+      this.rightArm.rotation.set(-1.5, 0, 1.2);
       this.leftArm.rotation.set(0.5, 0, -0.45);
-      if (prog > 0.18 && prog < 0.72) {
+      if (prog > 0.16 && prog < 0.76) {
         this.slapWaveMesh.visible = true;
-        this.slapWaveMesh.rotation.y = prog * 2.4;
-        (this.slapWaveMesh.material as THREE.MeshBasicMaterial).opacity = (1 - prog) * 0.95;
+        this.slapWaveMesh.rotation.y = sweepYaw * 0.6;
+        (this.slapWaveMesh.material as THREE.MeshBasicMaterial).opacity = (1 - prog) * 0.9;
       }
       this.leftLeg.rotation.x = swing * 0.6;
       this.rightLeg.rotation.x = -swing * 0.6;

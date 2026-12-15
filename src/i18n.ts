@@ -36,7 +36,11 @@ export interface Strings {
   hintFlightExpired: string;
   hintInsideLine: string;
   hintFrozen: string;
+  hintStunned: string;
   hintSlapEmptyOnly: string;
+  enragedName: string;
+  calloutEnraged: string;
+  calloutStun: string;
   skillBoost: string;
   skillBrake: string;
   skillTurbo: string;
@@ -136,7 +140,11 @@ const TR: Strings = {
   hintFlightExpired: 'Uçuş süresi doldu!',
   hintInsideLine: 'Çizgi içi • 0 puan',
   hintFrozen: 'DONDUN! Buz eriyene kadar bekle!',
+  hintStunned: 'SERSEMLEDİN! (1 sn)',
   hintSlapEmptyOnly: 'Tokat sadece elin boşken kullanılır!',
+  enragedName: 'ÖFKELİ',
+  calloutEnraged: 'ÖFKELENDİ! #!%!',
+  calloutStun: 'SERSEM!',
   skillBoost: 'HIZLAN',
   skillBrake: 'FREN',
   skillTurbo: 'TURBO ×1.5',
@@ -244,10 +252,10 @@ const TR: Strings = {
   waitingOthers: 'En az 2 oyuncu gerekli (veya botları aç).',
   courtRandomNote: 'Her maçta 4 farklı 3D sahadan biri rastgele seçilir!',
   rules: [
-    { icon: '💨', title: 'Koş & Enerji (Shift)', desc: 'Saha içinde enerji harcayarak depar at, enerji kendiliğinden dolar!' },
-    { icon: '👋', title: 'Tokat (Q · 10 sn)', desc: 'Elin boşken rakibe tokat at, topunu düşür ve uçur!' },
-    { icon: '🏀', title: 'BASKET (+2) & AVLA (+1)', desc: '36 m gerisinden at veya 3D avcı kamerasıyla havada vur!' },
-    { icon: '✨', title: 'Nadir Güçlendiriciler', desc: 'Her 30 sn yerde veya havada Dondur, Yıldırım veya Hale çıkar!' },
+    { icon: '💨', title: 'Koş (Ekrana Basılı Tut / Shift)', desc: 'Sahada ekrana basılı tut (PC: Shift) depar at; enerji dolar!' },
+    { icon: '👋', title: 'Dev Tokat (Q · 10 sn)', desc: 'Elin boşken uzun menzilli tokat at: topu düşürür + 1 sn sersemletir!' },
+    { icon: '🏀', title: 'BASKET (+2) & AVLA (+1)', desc: '36 m gerisinden at veya hızlı 3D avcı topuyla havada vur!' },
+    { icon: '🤬', title: 'Öfke & Güçlendiriciler', desc: 'Topun 3 kez avlanırsa 10 sn ÖFKELİ olursun! Her 10-30 sn güçlendirici!' },
   ],
 };
 
@@ -279,7 +287,11 @@ const EN: Strings = {
   hintFlightExpired: 'Flight time expired!',
   hintInsideLine: 'Inside the arc • 0 pts',
   hintFrozen: 'FROZEN! Thawing out...',
+  hintStunned: 'STUNNED! (1s)',
   hintSlapEmptyOnly: 'Slap only works with empty hands!',
+  enragedName: 'ENRAGED',
+  calloutEnraged: 'ENRAGED! #!%!',
+  calloutStun: 'STUNNED!',
   skillBoost: 'BOOST',
   skillBrake: 'BRAKE',
   skillTurbo: 'TURBO ×1.5',
@@ -387,10 +399,10 @@ const EN: Strings = {
   waitingOthers: 'Need at least 2 players (or enable bots).',
   courtRandomNote: 'One of 4 stylized 3D courts is picked randomly every match!',
   rules: [
-    { icon: '💨', title: 'Sprint & Stamina (Shift)', desc: 'Burn stamina to sprint on court — refills automatically!' },
-    { icon: '👋', title: 'Slap (Q · 10s CD)', desc: 'Empty-handed slap knocks the ball out of rivals with goofy physics!' },
-    { icon: '🏀', title: 'SHOOT (+2) & HUNT (+1)', desc: 'Launch outside the 36m arc or snipe flying balls in 3D!' },
-    { icon: '✨', title: 'Rare Power-Ups', desc: 'Every 30s a Freeze, Lightning, or Halo spawns on court or mid-air!' },
+    { icon: '💨', title: 'Sprint (Hold Screen / Shift)', desc: 'Hold screen on court (PC: Shift) to sprint with refilling stamina!' },
+    { icon: '👋', title: 'Giant Slap (Q · 10s CD)', desc: 'Empty-hand long-range giant slap knocks balls loose + 1s stun!' },
+    { icon: '🏀', title: 'SHOOT (+2) & HUNT (+1)', desc: 'Launch from 36m or snipe rival balls with a fast 3D hunter!' },
+    { icon: '🤬', title: 'Enraged & Power-Ups', desc: 'Get hunted 3 times → 10s RAGE (fast + unlimited slaps)! Power-ups every 10-30s!' },
   ],
 };
 

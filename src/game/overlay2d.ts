@@ -68,15 +68,29 @@ export class Overlay2D {
       } else if (ev.type === 'slap_hit') {
         this.addCallout({
           text: `👋 ${t.calloutSlap}`,
+          subtext: t.calloutStun,
           color: '#ff5ca8',
           position: { x: ev.position.x, y: ev.position.y + 1.8, z: ev.position.z },
-          duration: 0.95,
+          duration: 1.05,
         });
         if (isLocal || ev.targetId === localPlayerId) {
-          this.flashColor = 'rgba(255, 92, 168, 0.32)';
-          this.flashAlpha = 0.85;
+          this.flashColor = 'rgba(255, 92, 168, 0.34)';
+          this.flashAlpha = 0.9;
         }
-      } else if (ev.type === 'bonk_player' || ev.type === 'bonk_ball') {
+      } else if (ev.type === 'enraged_start') {
+        this.addCallout({
+          text: `🤬 ${t.calloutEnraged}`,
+          subtext: actorName,
+          color: '#ff3333',
+          screenCenter: isLocal,
+          position: isLocal ? undefined : { x: ev.position.x, y: ev.position.y + 2.4, z: ev.position.z },
+          duration: 1.4,
+        });
+        if (isLocal) {
+          this.flashColor = 'rgba(255, 34, 34, 0.42)';
+          this.flashAlpha = 1;
+        }
+      } else if (ev.type === 'bonk_ball') {
         this.addCallout({
           text: t.calloutBonk,
           color: '#ff9d47',
@@ -172,7 +186,26 @@ export class Overlay2D {
     }
 
     if (!localAir && !engine.demo) {
-      this.drawNameplates(engine, scene3d, W, H);
+      this.drawNameplates(engine, scene3d, W, H, time);
+    }
+
+    // Angry red screen vignette when LOCAL player is ENRAGED!
+    if (!engine.demo && localPlayer && localPlayer.enragedTimer > 0) {
+      g.save();
+      const pulse = 0.22 + Math.sin(time * 14) * 0.08;
+      const grad = g.createRadialGradient(
+        W / 2,
+        H / 2,
+        Math.min(W, H) * 0.3,
+        W / 2,
+        H / 2,
+        Math.hypot(W, H) * 0.58
+      );
+      grad.addColorStop(0, 'rgba(255, 24, 24, 0)');
+      grad.addColorStop(1, `rgba(255, 24, 24, ${pulse.toFixed(2)})`);
+      g.fillStyle = grad;
+      g.fillRect(0, 0, W, H);
+      g.restore();
     }
 
     if (localAir) {
@@ -206,16 +239,25 @@ export class Overlay2D {
     this.updateAndDrawCallouts(scene3d, dt, W, H);
   }
 
-  private drawNameplates(engine: GameEngine, scene3d: GameScene3D, W: number, H: number): void {
+  private drawNameplates(
+    engine: GameEngine,
+    scene3d: GameScene3D,
+    W: number,
+    H: number,
+    time: number
+  ): void {
     const g = this.ctx;
+    const swears = ['#!%!', '@#$%!', '%*#@!', '$#@!&', '!#%@!'];
 
     for (const p of engine.players) {
       const headWorld: Vec3 = { x: p.p.x, y: 3.35, z: p.p.z };
       const proj = scene3d.projectToScreen(headWorld, W, H);
       if (!proj.inFront || proj.x < -40 || proj.x > W + 40 || proj.y < -30 || proj.y > H + 30) continue;
 
-      const shirtHex = p.appearance?.shirtColor || '#48dcff';
+      const shirtHex = p.enragedTimer > 0 ? '#ff2c2c' : p.appearance?.shirtColor || '#48dcff';
       let icons = '';
+      if (p.enragedTimer > 0) icons += ' 🤬';
+      if (p.stunTimer > 0) icons += ' 💫';
       if (p.sprinting) icons += ' 💨';
       if (p.frozenTimer > 0) icons += ' ❄️';
       if (p.lightningTimer > 0) icons += ' ⚡';
@@ -241,6 +283,41 @@ export class Overlay2D {
       g.textAlign = 'center';
       g.textBaseline = 'middle';
       g.fillText(label, proj.x, proj.y + 0.5);
+
+      // Comic speech bubble with cartoon swears (#!%!) floating above ENRAGED players!
+      if (p.enragedTimer > 0) {
+        const swear = swears[Math.floor(time * 1.5 + p.id) % swears.length];
+        const jx = Math.sin(time * 38 + p.id) * 2.2;
+        const jy = Math.cos(time * 34 + p.id) * 1.8;
+        const sbX = proj.x + 28 + jx;
+        const sbY = by - 28 + jy;
+
+        g.font = '900 14px system-ui, sans-serif';
+        const sw = Math.max(54, g.measureText(swear).width + 18);
+        const sh = 26;
+
+        // Speech bubble body
+        g.fillStyle = '#ffffff';
+        g.strokeStyle = '#141a26';
+        g.lineWidth = 2.8;
+        this.roundRect(sbX - sw / 2, sbY - sh / 2, sw, sh, 10);
+        g.fill();
+        g.stroke();
+
+        // Speech pointer tail extending toward the enraged player's head
+        g.beginPath();
+        g.moveTo(sbX - 10, sbY + sh / 2 - 2);
+        g.lineTo(proj.x + 6, by - 2);
+        g.lineTo(sbX + 2, sbY + sh / 2 - 2);
+        g.closePath();
+        g.fill();
+        g.stroke();
+
+        // Bold angry red/black grawlix text
+        g.fillStyle = '#e01424';
+        g.fillText(swear, sbX, sbY + 1);
+      }
+
       g.restore();
     }
   }

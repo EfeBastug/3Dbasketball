@@ -42,26 +42,36 @@ export const TUNING = {
   staminaRegenDelay: 0.45,
   staminaRecoverThreshold: 22,
 
-  // Slap ability (empty hand ONLY, 10 second cooldown)
+  // Giant Slap ability (empty hand ONLY, 10s cooldown, 1s stun!)
   slapCooldown: 10,
-  slapAnimDuration: 0.44,
-  slapRange: 3.6,
-  slapCloseRange: 2.35,
-  slapKnockback: 18.5,
-  slapFlopDuration: 0.85,
-  slapPickupLock: 0.9,
+  slapEnragedCooldown: 0.48,
+  slapAnimDuration: 0.46,
+  slapRange: 6.2,
+  slapCloseRange: 3.4,
+  slapKnockback: 19.5,
+  slapStunDuration: 1.0,
+  slapFlopDuration: 1.0,
+  slapPickupLock: 1.05,
 
+  // Enraged state (after getting hunted 3 times: 10s fast everything + unlimited slaps!)
+  enragedHuntedThreshold: 3,
+  enragedDuration: 10.0,
+  enragedSpeedMult: 1.42,
+
+  // Ball flight speeds (Avla / Hunt buffed so hunting is a strong option!)
   shotBaseSpeed: 7.375,
-  huntSpeedMult: 1.15,
+  huntSpeedMult: 1.38,
   groundViewAirAccel: 1.2,
 
+  // Ball radii (bigger Hunter hitbox!)
   shotRadius: 0.36,
-  huntRadius: 0.24,
+  huntRadius: 0.38,
   looseRadius: 0.26,
-  userHunterHitRadius: 0.9,
+  userHunterHitRadius: 1.38,
+  botHunterHitRadius: 1.08,
 
-  pickupRadius: 1.28,
-  pickupMaxY: 1.75,
+  pickupRadius: 1.35,
+  pickupMaxY: 2.55,
   playerRadius: 0.95,
 
   shotBoostDuration: 0.5,
@@ -71,9 +81,10 @@ export const TUNING = {
   huntTurboDuration: 0.5,
   huntTurboBonus: 0.5,
 
-  // Rare power-ups: 1 power-up every 30 seconds
+  // Power-ups: random every 10 - 30 seconds
   maxActivePowerUps: 2,
-  powerUpSpawnInterval: 30,
+  powerUpSpawnMin: 10,
+  powerUpSpawnMax: 30,
   powerUpLifetime: 22,
   groundPowerUpRadius: 1.45,
   airPowerUpRadius: 1.55,
@@ -86,12 +97,15 @@ export const TUNING = {
   haloDuration: 9.0,
   haloAuraRadius: 2.35,
 
+  // Gentle bump physics (non-disruptive player bump; big bounces on loose balls/slaps)
   gravity: 13.5,
   floorBounce: 0.64,
   wallBounce: 0.78,
-  knockbackDrag: 5.2,
-  bumpImpulse: 10.5,
-  ballBonkImpulse: 6.8,
+  knockbackDrag: 5.8,
+  bumpImpulse: 2.5,
+  bumpMaxImpulse: 4.0,
+  bumpCooldown: 0.78,
+  ballBonkImpulse: 5.5,
 };
 
 export const HAT_STYLES: HatStyle[] = ['none', 'headband', 'beanie', 'cap', 'bucket', 'crown'];

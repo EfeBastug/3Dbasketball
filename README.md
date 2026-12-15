@@ -4,10 +4,11 @@ Stylized 3D 2–4 player online & solo arcade basketball duel game built with **
 
 ## Features
 - **4 Randomized 3D Stylized Courts**: Every match picks a random 3D arena — **Sunset Rooftop**, **Tropical Island Pier**, **Neon Cyber Dome**, or **Moon Crater Court**.
-- **Sprint & Stamina**: Hold `Shift` (or the **SPRINT / KOŞ** button) on the court for a burst of ground speed with an auto-refilling stamina bar (does not affect flying balls).
-- **Empty-Hand Slap (`Q` / `👋`)**: 10-second cooldown melee slap (usable only when empty-handed) that knocks the basketball out of a rival's hands with comical friendslop physics & sound effects.
-- **Online Multiplayer Rooms & Lobby**: Create private/public 2–4 player rooms with shareable 4-letter codes & `?room=XXXX` invite links, optional AI bot backfill, custom **usernames**, **6 character skins**, and **6 ball skins**.
-- **Rare Power-Ups (Every 30s)**: **❄️ Freeze**, **⚡ Lightning**, and **😇 Halo** spawn on the court or mid-air every 30 seconds.
+- **Sprint & Stamina**: Hold anywhere on the screen in Ground mode on mobile (or `Shift` on PC) for a burst of ground speed with an auto-refilling stamina bar (does not affect flying balls).
+- **Giant Empty-Hand Slap (`Q` / `👋`)**: Extended-range cartoon giant slap (10s cooldown, usable only when empty-handed) that knocks the basketball out of a rival's hands and **stuns them for 1 second**.
+- **Enraged State (`🤬 #!%!`)**: If your shots get hunted out of the air 3 times, you turn furious red for **10 seconds** with super speed (both on court and in 3D ball flight), **unlimited slaps**, and a comic swear speech bubble!
+- **Online Multiplayer Rooms & Modular Customizer**: 2–4 player rooms with shareable codes & `?room=XXXX` invite links, custom usernames, **modular Hat / Visor / Skin / Shirt / Shorts / Shoes customizer** with saved looks alongside presets, and 6 ball skins.
+- **Random Power-Ups (Every 10–30s)**: **❄️ Freeze**, **⚡ Lightning**, and **😇 Halo** spawn randomly on the court or mid-air every 10–30 seconds.
 - **Bilingual UI**: Instant **Turkish (TR)** / **English (EN)** switch.
 
 ## Local Development

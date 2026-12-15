@@ -1029,12 +1029,25 @@ export class GameScene3D {
         this.spawnShockwave(ev.position, 0x62f0ff, 5.2, 0.45);
       } else if (ev.type === 'slap_hit') {
         this.crowdExcite = 0.95;
-        this.spawnBurst(ev.position, [0xff4b8b, 0xffe14d, 0xffffff, 0xff8a3d], 24, 10.5, 'octa');
-        this.spawnShockwave(ev.position, 0xff5ca8, 3.8, 0.4);
-      } else if (ev.type === 'bonk_player' || ev.type === 'bonk_ball') {
-        this.crowdExcite = Math.max(this.crowdExcite, 0.45);
-        this.spawnBurst(ev.position, [0xffe46b, 0xffffff, 0xff8a4d], 14, 7.2, 'octa');
-        this.spawnShockwave(ev.position, 0xfff0a3, 2.4, 0.32);
+        this.spawnBurst(ev.position, [0xff4b8b, 0xffe14d, 0xffffff, 0xff8a3d], 28, 11.5, 'octa');
+        this.spawnShockwave(ev.position, 0xff5ca8, 4.8, 0.45);
+      } else if (ev.type === 'enraged_start') {
+        this.crowdExcite = 1.0;
+        this.spawnBurst(
+          { x: ev.position.x, y: 2.2, z: ev.position.z },
+          [0xff1e1e, 0xff7722, 0xffe042],
+          32,
+          10.5,
+          'octa'
+        );
+        this.spawnShockwave(ev.position, 0xff2222, 5.5, 0.55);
+      } else if (ev.type === 'bonk_ball') {
+        this.crowdExcite = Math.max(this.crowdExcite, 0.4);
+        this.spawnBurst(ev.position, [0xffe46b, 0xffffff, 0xff8a4d], 12, 6.8, 'octa');
+        this.spawnShockwave(ev.position, 0xfff0a3, 2.2, 0.3);
+      } else if (ev.type === 'bonk_player') {
+        // Gentle non-disruptive bump: tiny playful puff only
+        this.spawnBurst(ev.position, [0xffffff, 0xffe7b8], 4, 3.0, 'box');
       } else if (ev.type === 'powerup_pickup') {
         const col = ev.powerUp ? POWERUP_META[ev.powerUp].color : 0xffffff;
         this.spawnBurst(ev.position, [col, 0xffffff], 22, 8.5, 'octa');
@@ -1120,13 +1133,16 @@ export class GameScene3D {
   }
 
   private updateParticles(dt: number, engine: GameEngine): void {
-    // Emit playful dust puffs behind sprinting players!
+    // Emit playful dust puffs behind sprinting players & angry steam/sparks off ENRAGED players!
     this.sprintDustTimer -= dt;
     if (this.sprintDustTimer <= 0) {
       this.sprintDustTimer = 0.085;
       for (const p of engine.players) {
         if (p.sprinting && p.speed > 4) {
           this.spawnBurst({ x: p.p.x, y: 0.2, z: p.p.z }, [0xffffff, 0xc9f7ff], 2, 2.2, 'box');
+        }
+        if (p.enragedTimer > 0) {
+          this.spawnBurst({ x: p.p.x, y: 2.9, z: p.p.z }, [0xff2424, 0xff8c24, 0xffe042], 2, 4.2, 'octa');
         }
       }
     }

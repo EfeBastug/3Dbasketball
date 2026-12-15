@@ -79,8 +79,33 @@ export class GameEngine {
   statusBannerTimer = 0;
 
   private nextPowerUpId = 1;
-  private powerUpSpawnTimer = TUNING.powerUpSpawnInterval;
+  private powerUpSpawnTimer = 18;
   private lastSpawnZone: 'ground' | 'air' = 'ground';
+
+  private nextPowerUpDelay(): number {
+    return (
+      TUNING.powerUpSpawnMin +
+      Math.random() * (TUNING.powerUpSpawnMax - TUNING.powerUpSpawnMin)
+    );
+  }
+
+  private pickSpacedLaunchX(botId: number): number {
+    let bestX = (Math.random() - 0.5) * 34;
+    let bestMinDist = -1;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const cand = -18 + Math.random() * 36;
+      let minDist = Infinity;
+      for (const other of this.players) {
+        if (other.id === botId) continue;
+        minDist = Math.min(minDist, Math.abs(other.launchX - cand));
+      }
+      if (minDist > bestMinDist) {
+        bestMinDist = minDist;
+        bestX = cand;
+      }
+    }
+    return bestX;
+  }
 
   constructor(playerCount = 3) {
     this.reset(playerCount, true);
@@ -156,7 +181,7 @@ export class GameEngine {
     this.statusBanner = '';
     this.statusBannerTimer = 0;
     this.powerUps = [];
-    this.powerUpSpawnTimer = TUNING.powerUpSpawnInterval;
+    this.powerUpSpawnTimer = this.nextPowerUpDelay();
     this.lastSpawnZone = Math.random() < 0.5 ? 'ground' : 'air';
 
     const spawns = getSpawnPositions(this.playerCount);
@@ -186,6 +211,9 @@ export class GameEngine {
         slapCooldown: 0,
         slapAnimTimer: 0,
         pickupLockTimer: 0,
+        stunTimer: 0,
+        huntedCount: 0,
+        enragedTimer: 0,
         flopTimer: 0,
         flopAxisX: 0,
         flopAxisZ: 0,
@@ -201,9 +229,9 @@ export class GameEngine {
         frozenTimer: 0,
         lightningTimer: 0,
         haloTimer: 0,
-        launchX: (i - (this.playerCount - 1) / 2) * 8,
+        launchX: (i - (this.playerCount - 1) / 2) * 10,
         lastRole: null,
-        waitTimer: 0.4 + i * 0.45,
+        waitTimer: 0.2 + i * 0.25,
       };
     });
 
@@ -308,9 +336,12 @@ export class GameEngine {
     }
     for (const b of this.balls) {
       if (b.state === 'air') {
-        const powerMult =
-          (b.lightningTimer > 0 ? TUNING.lightningAirMult : 1) *
-          (b.frozenTimer > 0 ? TUNING.freezeAirSpeedFactor : 1);
+        const ownerP = this.players[b.owner];
+        const fastMult = Math.max(
+          b.lightningTimer > 0 ? TUNING.lightningAirMult : 1,
+          ownerP && ownerP.enragedTimer > 0 ? TUNING.enragedSpeedMult : 1
+        );
+        const powerMult = fastMult * (b.frozenTimer > 0 ? TUNING.freezeAirSpeedFactor : 1);
         b.p.x = clamp(b.p.x + b.v.x * safeDt * powerMult, COURT.minX, COURT.maxX);
         b.p.z = clamp(b.p.z + b.v.z * safeDt * powerMult, COURT.minZ, COURT.maxZ);
       } else if (b.state === 'loose') {
@@ -359,20 +390,20 @@ export class GameEngine {
 
   canShoot(playerId: number): boolean {
     const p = this.players[playerId];
-    if (!p || this.winner !== null || p.frozenTimer > 0) return false;
+    if (!p || this.winner !== null || p.frozenTimer > 0 || p.stunTimer > 0) return false;
     return !!this.heldBall(playerId) && !this.airBall(playerId) && this.isOutsideArc(p.p);
   }
 
   canHunt(playerId: number): boolean {
     const p = this.players[playerId];
-    if (!p || this.winner !== null || p.frozenTimer > 0) return false;
+    if (!p || this.winner !== null || p.frozenTimer > 0 || p.stunTimer > 0) return false;
     return !!this.heldBall(playerId) && !this.airBall(playerId) && this.enemyShotBalls(playerId).length > 0;
   }
 
-  /** Slap ONLY works when the player's hand is EMPTY, not flying, not frozen, and off 10s cooldown! */
+  /** Slap ONLY works when hand is EMPTY, not flying, not frozen/stunned, and off cooldown (unlimited while enraged!) */
   canSlap(playerId: number): boolean {
     const p = this.players[playerId];
-    if (!p || this.winner !== null || p.frozenTimer > 0) return false;
+    if (!p || this.winner !== null || p.frozenTimer > 0 || p.stunTimer > 0) return false;
     return !this.heldBall(playerId) && !this.airBall(playerId) && p.slapCooldown <= 0;
   }
 
@@ -397,6 +428,10 @@ export class GameEngine {
       if (!this.multiHuman && playerId === 0) this.setBanner('hintFrozen', 1.4);
       return false;
     }
+    if (actor.stunTimer > 0) {
+      if (!this.multiHuman && playerId === 0) this.setBanner('hintStunned', 1.2);
+      return false;
+    }
 
     // Must have an EMPTY hand!
     if (this.heldBall(playerId) || this.airBall(playerId)) {
@@ -406,13 +441,12 @@ export class GameEngine {
 
     if (actor.slapCooldown > 0) return false;
 
-    // Trigger 10-second cooldown & slap swing animation!
-    actor.slapCooldown = TUNING.slapCooldown;
+    // Unlimited slaps while ENRAGED (tiny animation cadence); otherwise 10-second cooldown!
+    actor.slapCooldown = actor.enragedTimer > 0 ? TUNING.slapEnragedCooldown : TUNING.slapCooldown;
     actor.slapAnimTimer = TUNING.slapAnimDuration;
     actor.squash = 0.28;
     actor.squashVel = -3.8;
 
-    // Facing forward vector in Three.js Y-rotation (-sin h, -cos h)
     const fwdX = -Math.sin(actor.heading);
     const fwdZ = -Math.cos(actor.heading);
 
@@ -420,7 +454,7 @@ export class GameEngine {
     actor.knockVel.x += fwdX * 4.5;
     actor.knockVel.z += fwdZ * 4.5;
 
-    // Find best rival in slap range (prioritize ball-carriers!)
+    // Find best rival in extended Giant Slap range (prioritize ball-carriers!)
     let bestTarget: PlayerState | null = null;
     let bestScore = Infinity;
 
@@ -432,11 +466,10 @@ export class GameEngine {
       if (dist > TUNING.slapRange) continue;
 
       const alignment = dist > 0.01 ? (dx * fwdX + dz * fwdZ) / dist : 1;
-      // Generous melee hitbox: anyone right next to you OR in front arc!
-      if (dist > TUNING.slapCloseRange && alignment < -0.15) continue;
+      if (dist > TUNING.slapCloseRange && alignment < -0.1) continue;
 
       const carriesBall = !!this.heldBall(other.id);
-      const priorityScore = dist - (carriesBall ? 1.4 : 0);
+      const priorityScore = dist - (carriesBall ? 1.8 : 0);
       if (priorityScore < bestScore) {
         bestScore = priorityScore;
         bestTarget = other;
@@ -450,10 +483,8 @@ export class GameEngine {
       const nx = dx / dist;
       const nz = dz / dist;
 
-      // Turn slapper directly toward victim
       actor.heading = Math.atan2(-nx, -nz);
 
-      // Force victim to DROP their basketball!
       const victimBall = this.heldBall(bestTarget.id);
       if (victimBall) {
         this.dropBall(
@@ -464,22 +495,27 @@ export class GameEngine {
             -nz * 3.8 + (Math.random() - 0.5) * 4.2
           )
         );
-        bestTarget.pickupLockTimer = TUNING.slapPickupLock;
       }
 
-      // Hilarious friendslop slap knockback, tumble & bobblehead whiplash!
+      // 1-SECOND STUN + drop lockout + hilarious friendslop tumble!
+      bestTarget.stunTimer = Math.max(bestTarget.stunTimer, TUNING.slapStunDuration);
+      bestTarget.pickupLockTimer = Math.max(bestTarget.pickupLockTimer, TUNING.slapPickupLock);
+      bestTarget.sprinting = false;
+      bestTarget.moveVel.x = 0;
+      bestTarget.moveVel.z = 0;
+
       const frozenSlideMult = bestTarget.frozenTimer > 0 ? 1.45 : 1;
       bestTarget.knockVel.x += nx * TUNING.slapKnockback * frozenSlideMult;
       bestTarget.knockVel.z += nz * TUNING.slapKnockback * frozenSlideMult;
       bestTarget.flopTimer = TUNING.slapFlopDuration;
       bestTarget.flopAxisX = nx;
       bestTarget.flopAxisZ = nz;
-      bestTarget.flopSpin = (Math.random() > 0.5 ? 1 : -1) * 11.5;
-      bestTarget.squash = -0.46;
+      bestTarget.flopSpin = (Math.random() > 0.5 ? 1 : -1) * 12;
+      bestTarget.squash = -0.48;
       bestTarget.squashVel = 7.5;
       bestTarget.headVelX -= nz * 22;
       bestTarget.headVelZ += nx * 22;
-      bestTarget.bumpCooldown = 0.55;
+      bestTarget.bumpCooldown = 0.85;
 
       const mid = v3((actor.p.x + bestTarget.p.x) * 0.5, 1.8, (actor.p.z + bestTarget.p.z) * 0.5);
       this.hitstopTimer = Math.max(this.hitstopTimer, 0.05);
@@ -507,9 +543,10 @@ export class GameEngine {
     if (this.winner !== null) return false;
     if (playerId === 0 && this.demo) return false;
     const player = this.players[playerId];
-    if (!player || player.frozenTimer > 0) {
-      if (!this.multiHuman && playerId === 0 && player?.frozenTimer > 0) {
-        this.setBanner('hintFrozen', 1.4);
+    if (!player || player.frozenTimer > 0 || player.stunTimer > 0) {
+      if (!this.multiHuman && playerId === 0) {
+        if (player?.frozenTimer > 0) this.setBanner('hintFrozen', 1.4);
+        else if (player?.stunTimer > 0) this.setBanner('hintStunned', 1.2);
       }
       return false;
     }
@@ -540,8 +577,8 @@ export class GameEngine {
     ball.p = v3(player.p.x, COURT.hoop.y, player.p.z);
     ball.r = kind === 'hunt' ? TUNING.huntRadius : TUNING.shotRadius;
 
-    // Transfer player's active power-ups into the launched 3D ball (NOT sprint!)
-    ball.lightningTimer = player.lightningTimer;
+    // Transfer player's active power-ups / enraged speed into the launched 3D ball (NOT sprint!)
+    ball.lightningTimer = Math.max(player.lightningTimer, player.enragedTimer);
     ball.haloTimer = player.haloTimer;
     ball.frozenTimer = 0;
     ball.squash = 0.45;
@@ -612,8 +649,8 @@ export class GameEngine {
   steerHuntDelta(deltaPx: number, playerId = 0): void {
     const b = this.airBall(playerId);
     if (!b || b.kind !== 'hunt') return;
-    this.playerBanks[playerId] = clamp((this.playerBanks[playerId] ?? 0) + deltaPx * 0.0032, -0.38, 0.38);
-    const angle = deltaPx * 0.0075;
+    this.playerBanks[playerId] = clamp((this.playerBanks[playerId] ?? 0) + deltaPx * 0.0034, -0.38, 0.38);
+    const angle = deltaPx * 0.0085;
     const vx = b.v.x;
     const vz = b.v.z;
     b.v = v3(vx * Math.cos(angle) - vz * Math.sin(angle), 0, vx * Math.sin(angle) + vz * Math.cos(angle));
@@ -672,6 +709,28 @@ export class GameEngine {
     if (!this.demo && p.score >= TUNING.winScore) {
       this.winner = playerId;
       this.emit({ type: 'win', position: { ...p.p }, actorId: playerId, points: p.score });
+    }
+  }
+
+  /** Track shots hunted out of the air: 3 times triggers 10s ENRAGED mode! */
+  private recordShotHunted(victimId: number): void {
+    const victim = this.players[victimId];
+    if (!victim || this.winner !== null) return;
+    victim.huntedCount += 1;
+    if (victim.huntedCount >= TUNING.enragedHuntedThreshold) {
+      victim.huntedCount = 0;
+      victim.enragedTimer = TUNING.enragedDuration;
+      victim.slapCooldown = 0;
+      victim.frozenTimer = 0;
+      victim.stunTimer = 0;
+      victim.squash = 0.45;
+      victim.squashVel = -4;
+      this.shakeEnergy = Math.max(this.shakeEnergy, 0.42);
+      this.emit({
+        type: 'enraged_start',
+        position: { ...victim.p },
+        actorId: victim.id,
+      });
     }
   }
 
@@ -787,6 +846,8 @@ export class GameEngine {
       p.slapCooldown = Math.max(0, p.slapCooldown - dt);
       p.slapAnimTimer = Math.max(0, p.slapAnimTimer - dt);
       p.pickupLockTimer = Math.max(0, p.pickupLockTimer - dt);
+      p.stunTimer = Math.max(0, p.stunTimer - dt);
+      p.enragedTimer = Math.max(0, p.enragedTimer - dt);
     }
 
     // 2. Drive human players & AI bots
@@ -831,6 +892,7 @@ export class GameEngine {
       isMoving &&
       !p.staminaExhausted &&
       p.frozenTimer <= 0 &&
+      p.stunTimer <= 0 &&
       !this.airBall(p.id) &&
       p.stamina > 0.5;
 
@@ -860,7 +922,7 @@ export class GameEngine {
 
   private updateHumanMovement(p: PlayerState, dt: number, input: InputState): void {
     const myAir = this.airBall(p.id);
-    if (!myAir) {
+    if (!myAir && p.stunTimer <= 0) {
       let ix = input.joyX;
       let iz = input.joyZ;
       if (input.keys['d'] || input.keys['D'] || input.keys['ArrowRight']) ix += 1;
@@ -879,17 +941,19 @@ export class GameEngine {
 
       const baseSpeed = this.heldBall(p.id) ? TUNING.playerSpeedHeld : TUNING.playerSpeedFree;
       const sprintMult = sprinting ? TUNING.sprintSpeedMult : 1;
-      const lightningMult = p.lightningTimer > 0 ? TUNING.lightningGroundMult : 1;
+      const fastMult = Math.max(
+        p.lightningTimer > 0 ? TUNING.lightningGroundMult : 1,
+        p.enragedTimer > 0 ? TUNING.enragedSpeedMult : 1
+      );
       const frozenMult = p.frozenTimer > 0 ? 0.08 : 1;
-      const flopMult = p.flopTimer > 0 ? 0.45 : 1;
-      const moveSpeed = baseSpeed * sprintMult * lightningMult * frozenMult * flopMult;
+      const moveSpeed = baseSpeed * sprintMult * fastMult * frozenMult;
 
       p.moveVel.x = ix * moveSpeed;
       p.moveVel.z = -iz * moveSpeed;
     } else {
       this.updateStamina(p, dt, false, false);
-      p.moveVel.x *= Math.exp(-dt * 10);
-      p.moveVel.z *= Math.exp(-dt * 10);
+      p.moveVel.x *= Math.exp(-dt * 12);
+      p.moveVel.z *= Math.exp(-dt * 12);
     }
   }
 
@@ -900,18 +964,26 @@ export class GameEngine {
     const enemy = this.preferredTarget(i, ba ? ba.p : bot.p);
 
     if (!ba) {
+      if (bot.stunTimer > 0) {
+        this.updateStamina(bot, dt, false, false);
+        bot.moveVel.x *= Math.exp(-dt * 12);
+        bot.moveVel.z *= Math.exp(-dt * 12);
+        return;
+      }
+
       let target: Vec3 | null = null;
       let wantsSprint = false;
 
-      // Empty-handed bot can slap a very close rival holding a ball!
+      // Empty-handed bot slaps nearby ball-carriers (or goes on a hilarious slap rampage when ENRAGED!)
       if (!bb && bot.slapCooldown <= 0 && bot.frozenTimer <= 0) {
         const slapVictim = this.players.find(
           (o) =>
             o.id !== i &&
-            !!this.heldBall(o.id) &&
-            Math.hypot(o.p.x - bot.p.x, o.p.z - bot.p.z) < 2.8
+            o.stunTimer <= 0 &&
+            (bot.enragedTimer > 0 || !!this.heldBall(o.id)) &&
+            Math.hypot(o.p.x - bot.p.x, o.p.z - bot.p.z) < TUNING.slapRange * 0.85
         );
-        if (slapVictim && Math.random() < dt * 3.2) {
+        if (slapVictim && (bot.enragedTimer > 0 || Math.random() < dt * 4.5)) {
           this.slap(i);
         }
       }
@@ -923,38 +995,95 @@ export class GameEngine {
             Math.hypot(a.p.x - bot.p.x, a.p.z - bot.p.z) - Math.hypot(b.p.x - bot.p.x, b.p.z - bot.p.z)
         )[0];
 
-      if (nearPowerUp && Math.hypot(nearPowerUp.p.x - bot.p.x, nearPowerUp.p.z - bot.p.z) < 12) {
+      if (nearPowerUp && Math.hypot(nearPowerUp.p.x - bot.p.x, nearPowerUp.p.z - bot.p.z) < 14) {
         target = nearPowerUp.p;
-        wantsSprint = bot.stamina > 35;
+        wantsSprint = bot.stamina > 30;
       } else if (bb) {
-        target = v3(bot.launchX, 0, 43);
+        // Aim just outside the 36m arc at this bot's spaced lane (no wasted running all the way to z=45!)
+        const laneX = clamp(bot.launchX, -20, 20);
+        const arcZAtLane = COURT.hoop.z + Math.sqrt(Math.max(100, (COURT.arcRadius + 1.8) ** 2 - laneX * laneX));
+        const shootZ = clamp(arcZAtLane, 33, 46);
+        target = v3(laneX, 0, shootZ);
+        if (!this.isOutsideArc(bot.p)) wantsSprint = bot.stamina > 25;
       } else {
-        const loose = this.balls
-          .filter((b) => b.state === 'loose')
-          .sort((a, b) => len(sub(a.p, bot.p)) - len(sub(b.p, bot.p)))[0];
-        if (loose) {
-          target = add(loose.p, mul(loose.v, 0.16));
-          wantsSprint = Math.hypot(loose.p.x - bot.p.x, loose.p.z - bot.p.z) > 6 && bot.stamina > 40;
+        // Smart loose-ball selection: avoid dogpiling the exact same ball if another loose ball exists
+        const looseBalls = this.balls.filter((b) => b.state === 'loose');
+        const chosenLoose = looseBalls.sort((a, b) => {
+          const scoreBall = (ball: BallEntity) => {
+            const myDist = Math.hypot(ball.p.x - bot.p.x, ball.p.z - bot.p.z);
+            let penalty = 0;
+            for (const other of this.players) {
+              if (other.id === i || !other.isBot || this.heldBall(other.id) || this.airBall(other.id)) continue;
+              const otherDist = Math.hypot(ball.p.x - other.p.x, ball.p.z - other.p.z);
+              if (otherDist + 1.5 < myDist) penalty += 10;
+            }
+            return myDist + penalty;
+          };
+          return scoreBall(a) - scoreBall(b);
+        })[0];
+
+        if (chosenLoose) {
+          target = add(chosenLoose.p, mul(chosenLoose.v, 0.16));
+          wantsSprint = Math.hypot(chosenLoose.p.x - bot.p.x, chosenLoose.p.z - bot.p.z) > 5 && bot.stamina > 30;
+        } else {
+          // No loose balls on court: chase closest ball-carrier to slap them if slap is ready!
+          const carrier = this.players
+            .filter((o) => o.id !== i && !!this.heldBall(o.id))
+            .sort(
+              (a, b) =>
+                Math.hypot(a.p.x - bot.p.x, a.p.z - bot.p.z) - Math.hypot(b.p.x - bot.p.x, b.p.z - bot.p.z)
+            )[0];
+          if (carrier && bot.slapCooldown <= 1.2) {
+            target = carrier.p;
+            wantsSprint = bot.stamina > 35;
+          } else {
+            // Patrol midfield spacing cleanly while waiting for balls to drop
+            target = v3(bot.launchX, 0, 28 + (i % 2) * 5);
+          }
         }
       }
 
       if (target) {
-        const dx = target.x - bot.p.x;
-        const dz = target.z - bot.p.z;
+        let dx = target.x - bot.p.x;
+        let dz = target.z - bot.p.z;
         const d = Math.hypot(dx, dz);
-        const sprinting = this.updateStamina(bot, dt, wantsSprint, d > 0.3);
-        if (d > 0.25) {
+
+        // Smooth personal-space separation so bots route around other players instead of clumping!
+        let avoidX = 0;
+        let avoidZ = 0;
+        for (const other of this.players) {
+          if (other.id === i) continue;
+          const ox = bot.p.x - other.p.x;
+          const oz = bot.p.z - other.p.z;
+          const od = Math.hypot(ox, oz);
+          if (od > 0.01 && od < 3.4) {
+            const push = (1 - od / 3.4) * 1.45;
+            avoidX += (ox / od) * push;
+            avoidZ += (oz / od) * push;
+          }
+        }
+
+        const sprinting = this.updateStamina(bot, dt, wantsSprint, d > 0.35);
+        if (d > 0.35 || Math.hypot(avoidX, avoidZ) > 0.2) {
+          let dirX = d > 0.01 ? dx / d : 0;
+          let dirZ = d > 0.01 ? dz / d : 0;
+          dirX += avoidX;
+          dirZ += avoidZ;
+          const dirLen = Math.hypot(dirX, dirZ) || 1;
+          dirX /= dirLen;
+          dirZ /= dirLen;
+
           const baseSpeed = bb ? TUNING.botSpeedHeld : TUNING.botSpeedFree;
           const sprintMult = sprinting ? TUNING.sprintSpeedMult : 1;
-          const lightningMult = bot.lightningTimer > 0 ? TUNING.lightningGroundMult : 1;
-          const frozenMult = bot.frozenTimer > 0 ? 0.08 : 1;
-          const flopMult = bot.flopTimer > 0 ? 0.45 : 1;
-          const sp = Math.min(
-            d / Math.max(dt, 0.016),
-            baseSpeed * sprintMult * lightningMult * frozenMult * flopMult
+          const fastMult = Math.max(
+            bot.lightningTimer > 0 ? TUNING.lightningGroundMult : 1,
+            bot.enragedTimer > 0 ? TUNING.enragedSpeedMult : 1
           );
-          bot.moveVel.x = (dx / d) * sp;
-          bot.moveVel.z = (dz / d) * sp;
+          const frozenMult = bot.frozenTimer > 0 ? 0.08 : 1;
+          const maxSp = baseSpeed * sprintMult * fastMult * frozenMult;
+          const sp = d > 0.35 ? Math.min(d / Math.max(dt, 0.016), maxSp) : maxSp * 0.55;
+          bot.moveVel.x = dirX * sp;
+          bot.moveVel.z = dirZ * sp;
         } else {
           bot.moveVel.x *= 0.7;
           bot.moveVel.z *= 0.7;
@@ -969,15 +1098,22 @@ export class GameEngine {
       if (bb && bot.waitTimer < 0 && bot.frozenTimer <= 0) {
         const valid = this.isOutsideArc(bot.p);
         const hunters = this.balls.filter((b) => b.state === 'air' && b.kind === 'hunt').length;
-        let chance = hunters ? 0.28 : 0.62;
-        if (bot.lastRole === 'hunt') chance -= 0.16;
-        else if (bot.lastRole === 'shot') chance += 0.12;
-        const role: FlightKind | null =
-          enemy && (!valid || Math.random() < chance) ? 'hunt' : valid ? 'shot' : null;
+        // Don't dogpile all bots into hunting the same shot; prioritize active shooting & balanced hunting!
+        let huntChance = hunters === 0 ? 0.45 : 0.12;
+        if (bot.lastRole === 'hunt') huntChance *= 0.55;
+        else if (bot.lastRole === 'shot') huntChance += 0.1;
+
+        let role: FlightKind | null = null;
+        if (valid) {
+          role = enemy && Math.random() < huntChance ? 'hunt' : 'shot';
+        } else if (enemy && hunters === 0 && Math.random() < 0.35) {
+          role = 'hunt';
+        }
+
         if (role && this.fire(i, role)) {
           bot.lastRole = role;
-          bot.launchX = (Math.random() - 0.5) * 32;
-          bot.waitTimer = 0.32 + Math.random() * 0.78;
+          bot.launchX = this.pickSpacedLaunchX(i);
+          bot.waitTimer = 0.16 + Math.random() * 0.36;
         }
       }
     } else {
@@ -1103,7 +1239,7 @@ export class GameEngine {
       }
     }
 
-    // Player-vs-Player funny friendslop collisions
+    // Player-vs-Player gentle non-disruptive bump (smooth separation + tiny nudge + sound, zero flop/stun!)
     const minDist = TUNING.playerRadius * 2;
     for (let i = 0; i < this.players.length; i++) {
       for (let j = i + 1; j < this.players.length; j++) {
@@ -1118,60 +1254,47 @@ export class GameEngine {
         const nz = dist > 0.001 ? dz / dist : Math.sin(i * 1.7);
         const overlap = minDist - dist;
 
-        a.p.x -= nx * overlap * 0.52;
-        a.p.z -= nz * overlap * 0.52;
-        b.p.x += nx * overlap * 0.52;
-        b.p.z += nz * overlap * 0.52;
+        a.p.x -= nx * overlap * 0.5;
+        a.p.z -= nz * overlap * 0.5;
+        b.p.x += nx * overlap * 0.5;
+        b.p.z += nz * overlap * 0.5;
 
         if (a.bumpCooldown <= 0 && b.bumpCooldown <= 0) {
           const rvx = a.moveVel.x + a.knockVel.x - (b.moveVel.x + b.knockVel.x);
           const rvz = a.moveVel.z + a.knockVel.z - (b.moveVel.z + b.knockVel.z);
           const impactSpeed = Math.hypot(rvx, rvz);
 
-          if (impactSpeed > 2.2) {
-            const aPower = (a.lightningTimer > 0 || a.haloTimer > 0 ? 1.5 : 1) * (a.sprinting ? 1.2 : 1);
-            const bPower = (b.lightningTimer > 0 || b.haloTimer > 0 ? 1.5 : 1) * (b.sprinting ? 1.2 : 1);
-            const baseImpulse = Math.min(18, TUNING.bumpImpulse + impactSpeed * 0.55);
-
-            const impOnA = baseImpulse * bPower * (a.frozenTimer > 0 ? 1.5 : 1);
-            const impOnB = baseImpulse * aPower * (b.frozenTimer > 0 ? 1.5 : 1);
+          if (impactSpeed > 3.2) {
+            const gentle = Math.min(TUNING.bumpMaxImpulse, TUNING.bumpImpulse + impactSpeed * 0.12);
+            // Frozen players still slide humorously like curling stones when nudged!
+            const impOnA = a.frozenTimer > 0 ? gentle * 3.4 : gentle;
+            const impOnB = b.frozenTimer > 0 ? gentle * 3.4 : gentle;
 
             a.knockVel.x -= nx * impOnA;
             a.knockVel.z -= nz * impOnA;
             b.knockVel.x += nx * impOnB;
             b.knockVel.z += nz * impOnB;
 
-            const flopDur = clamp(0.32 + impactSpeed * 0.014, 0.3, 0.52);
-            a.flopTimer = flopDur;
-            a.flopAxisX = -nx;
-            a.flopAxisZ = -nz;
-            a.flopSpin = (Math.random() > 0.5 ? 1 : -1) * (5 + Math.random() * 4);
+            // Playful micro-squash & tiny bobblehead jiggle — zero movement interruption!
+            a.squash = -0.14;
+            a.squashVel = 3.2;
+            b.squash = -0.14;
+            b.squashVel = 3.2;
+            a.headVelX += nz * 4.5;
+            a.headVelZ -= nx * 4.5;
+            b.headVelX -= nz * 4.5;
+            b.headVelZ += nx * 4.5;
 
-            b.flopTimer = flopDur;
-            b.flopAxisX = nx;
-            b.flopAxisZ = nz;
-            b.flopSpin = -a.flopSpin;
+            a.bumpCooldown = TUNING.bumpCooldown;
+            b.bumpCooldown = TUNING.bumpCooldown;
 
-            a.squash = -0.38;
-            a.squashVel = 5.5;
-            b.squash = -0.38;
-            b.squashVel = 5.5;
-            a.headVelX += nz * 14;
-            a.headVelZ -= nx * 14;
-            b.headVelX -= nz * 14;
-            b.headVelZ += nx * 14;
-
-            a.bumpCooldown = 0.42;
-            b.bumpCooldown = 0.42;
-
-            const mid = v3((a.p.x + b.p.x) * 0.5, 1.6, (a.p.z + b.p.z) * 0.5);
-            this.shakeEnergy = Math.max(this.shakeEnergy, 0.24);
+            const mid = v3((a.p.x + b.p.x) * 0.5, 1.5, (a.p.z + b.p.z) * 0.5);
             this.emit({
               type: 'bonk_player',
               position: mid,
               actorId: a.id,
               targetId: b.id,
-              intensity: clamp(impactSpeed / 14, 0.6, 1.5),
+              intensity: clamp(impactSpeed / 18, 0.35, 0.8),
             });
           }
         }
@@ -1208,11 +1331,11 @@ export class GameEngine {
       if (air.kind === 'hunt') {
         const forward = unit(air.v);
         let bestTarget: BallEntity | null = null;
-        let bestAlign = Math.cos(0.22);
+        let bestAlign = Math.cos(0.28);
         for (const e of this.enemyShotBalls(p.id)) {
           const d = sub(e.p, air.p);
           const dist = len(d);
-          if (dist > 14 || dist < 0.01) continue;
+          if (dist > 18 || dist < 0.01) continue;
           const align = dot(forward, unit(d));
           if (align > bestAlign) {
             bestAlign = align;
@@ -1223,7 +1346,7 @@ export class GameEngine {
           const d = sub(bestTarget.p, air.p);
           const desired = unit(v3(d.x, 0, d.z));
           const speed = TUNING.shotBaseSpeed * TUNING.huntSpeedMult;
-          air.v = mul(unit(add(mul(forward, 1 - dt * 1.8), mul(desired, dt * 1.8))), speed);
+          air.v = mul(unit(add(mul(forward, 1 - dt * 2.3), mul(desired, dt * 2.3))), speed);
         }
       }
     }
@@ -1286,8 +1409,13 @@ export class GameEngine {
           TUNING.shotFeintSlow * feintStep +
           TUNING.huntTurboBonus * turboStep;
 
+        const enragedFast = ownerPlayer && ownerPlayer.enragedTimer > 0 ? TUNING.enragedSpeedMult : 1;
+        const speedBoostMult = Math.max(
+          b.lightningTimer > 0 ? TUNING.lightningAirMult : 1,
+          enragedFast
+        );
         const powerMult =
-          (b.lightningTimer > 0 ? TUNING.lightningAirMult : 1) *
+          speedBoostMult *
           (b.frozenTimer > 0 ? TUNING.freezeAirSpeedFactor : 1) *
           (groundViewBoost ? TUNING.groundViewAirAccel : 1);
 
@@ -1411,6 +1539,7 @@ export class GameEngine {
             !this.heldBall(p.id) &&
             !this.airBall(p.id) &&
             p.frozenTimer <= 0 &&
+            p.stunTimer <= 0 &&
             p.pickupLockTimer <= 0;
 
           if (canCarry && b.p.y < TUNING.pickupMaxY && distXZ < TUNING.pickupRadius) {
@@ -1421,31 +1550,34 @@ export class GameEngine {
             b.v = v3();
             p.squash = -0.18;
             break;
-          } else if (distXZ < TUNING.playerRadius + b.r && b.p.y < 2.65 && len(b.v) > 3.6 && p.pickupLockTimer <= 0) {
+          } else if (
+            !canCarry &&
+            distXZ < TUNING.playerRadius + b.r &&
+            b.p.y < 2.65 &&
+            len(b.v) > 4.2 &&
+            p.pickupLockTimer <= 0 &&
+            p.bumpCooldown <= 0
+          ) {
+            // Only bonk off BUSY players (already holding a ball / frozen), with capped bounce height!
             const nx = distXZ > 0.01 ? (b.p.x - p.p.x) / distXZ : 1;
             const nz = distXZ > 0.01 ? (b.p.z - p.p.z) / distXZ : 0;
             const speed = len(b.v);
-            b.v.x = nx * Math.max(5.5, speed * 0.85);
-            b.v.z = nz * Math.max(5.5, speed * 0.85);
-            b.v.y = Math.max(4.5, Math.abs(b.v.y) + 3.2);
-            b.squash = -0.35;
+            b.v.x = nx * clamp(speed * 0.78, 4.5, 11);
+            b.v.z = nz * clamp(speed * 0.78, 4.5, 11);
+            b.v.y = clamp(Math.abs(b.v.y) * 0.5 + 2.6, 3.8, 7.2);
+            b.squash = -0.32;
 
-            p.knockVel.x -= nx * TUNING.ballBonkImpulse;
-            p.knockVel.z -= nz * TUNING.ballBonkImpulse;
-            p.headVelX += nz * 16;
-            p.headVelZ -= nx * 16;
-            p.squash = -0.3;
-            if (p.flopTimer <= 0) {
-              p.flopTimer = 0.34;
-              p.flopAxisX = -nx;
-              p.flopAxisZ = -nz;
-              p.flopSpin = (Math.random() > 0.5 ? 1 : -1) * 6;
-            }
+            p.knockVel.x -= nx * TUNING.ballBonkImpulse * 0.65;
+            p.knockVel.z -= nz * TUNING.ballBonkImpulse * 0.65;
+            p.headVelX += nz * 12;
+            p.headVelZ -= nx * 12;
+            p.squash = -0.22;
+            p.bumpCooldown = 0.55;
             this.emit({
               type: 'bonk_ball',
               position: { ...b.p },
               actorId: p.id,
-              intensity: clamp(speed / 12, 0.7, 1.4),
+              intensity: clamp(speed / 12, 0.7, 1.3),
             });
           }
         }
@@ -1469,6 +1601,7 @@ export class GameEngine {
             const mid = mul(add(a.p, b.p), 0.5);
             this.emit({ type: 'halo_zap', position: mid, actorId: a.owner, targetId: b.owner });
             this.awardScore(a.owner, 1, 'hunt', mid);
+            this.recordShotHunted(b.owner);
             const away = unit(sub(b.p, a.p));
             this.dropBall(b, add(mul(away, 13), v3(0, 6.5, 0)));
             this.dropBall(a, add(mul(away, -6), v3(0, 4.0, 0)));
@@ -1490,6 +1623,7 @@ export class GameEngine {
             const mid = mul(add(a.p, b.p), 0.5);
             this.emit({ type: 'halo_zap', position: mid, actorId: b.owner, targetId: a.owner });
             this.awardScore(b.owner, 1, 'hunt', mid);
+            this.recordShotHunted(a.owner);
             const away = unit(sub(a.p, b.p));
             this.dropBall(a, add(mul(away, 13), v3(0, 6.5, 0)));
             this.dropBall(b, add(mul(away, -6), v3(0, 4.0, 0)));
@@ -1512,14 +1646,23 @@ export class GameEngine {
           a.kind === 'hunt' && b.kind === 'shot' && this.players[a.owner] && !this.players[a.owner].isBot;
         const bHumanHunter =
           b.kind === 'hunt' && a.kind === 'shot' && this.players[b.owner] && !this.players[b.owner].isBot;
-        const hitDist = aHumanHunter || bHumanHunter ? TUNING.userHunterHitRadius : a.r + b.r;
+        const isHuntPair =
+          (a.kind === 'hunt' && b.kind === 'shot') || (b.kind === 'hunt' && a.kind === 'shot');
+        const hitDist =
+          aHumanHunter || bHumanHunter
+            ? TUNING.userHunterHitRadius
+            : isHuntPair
+              ? TUNING.botHunterHitRadius
+              : a.r + b.r;
 
         if (d < hitDist) {
           const mid = mul(add(a.p, b.p), 0.5);
           if (a.kind === 'hunt' && b.kind === 'shot') {
             this.awardScore(a.owner, 1, 'hunt', mid);
+            this.recordShotHunted(b.owner);
           } else if (b.kind === 'hunt' && a.kind === 'shot') {
             this.awardScore(b.owner, 1, 'hunt', mid);
+            this.recordShotHunted(a.owner);
           } else {
             this.emit({
               type: 'bonk_ball',
@@ -1566,7 +1709,7 @@ export class GameEngine {
             : this.lastSpawnZone;
         this.lastSpawnZone = zone;
         this.spawnPowerUp(zone);
-        this.powerUpSpawnTimer = TUNING.powerUpSpawnInterval;
+        this.powerUpSpawnTimer = this.nextPowerUpDelay();
       }
     }
 

@@ -271,8 +271,14 @@ body.hunter .mode-pill {
   border: 2px solid rgba(118, 240, 210, 0.42);
   border-radius: 999px;
   padding: 4px 10px;
-  width: 176px;
+  width: 152px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.stamina-wrap.sprinting {
+  border-color: #63ffcb;
+  box-shadow: 0 0 14px rgba(80, 255, 200, 0.55);
 }
 
 .stamina-label {
@@ -340,39 +346,6 @@ body.hunter .mode-pill {
   border: 2.5px solid #d4f4ff;
   box-shadow: 0 5px 14px rgba(0, 0, 0, 0.45);
   pointer-events: none;
-}
-
-.sprint-btn {
-  width: 68px;
-  height: 68px;
-  border-radius: 22px;
-  border: 2.5px solid #b8ffe8;
-  background: linear-gradient(150deg, #43f0b3, #17a37e);
-  box-shadow: 0 5px 0 #0e634c, 0 8px 18px rgba(38, 224, 165, 0.35);
-  color: #0b241d;
-  font-weight: 950;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-  cursor: pointer;
-}
-
-.sprint-btn.active {
-  transform: translateY(3px);
-  filter: brightness(1.18);
-  box-shadow: 0 2px 0 #0e634c, 0 0 18px rgba(80, 255, 200, 0.7);
-}
-
-.sprint-ico {
-  font-size: 20px;
-  line-height: 1;
-}
-
-.sprint-label {
-  font-size: 11px;
-  letter-spacing: 0.5px;
 }
 
 /* --- ACTION BUTTONS (SLAP, SHOOT, HUNT) --- */
@@ -1208,11 +1181,6 @@ body.demo #hud {
   .joy {
     width: 98px;
     height: 98px;
-  }
-  .sprint-btn {
-    width: 56px;
-    height: 56px;
-    border-radius: 18px;
   }
   .actions {
     right: 10px;

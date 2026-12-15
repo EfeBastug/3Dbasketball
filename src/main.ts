@@ -65,12 +65,11 @@ const powerupHudEl = document.getElementById('powerup-hud') as HTMLDivElement;
 const hintEl = document.getElementById('hint') as HTMLDivElement;
 
 const leftControlsEl = document.getElementById('left-controls') as HTMLDivElement;
+const staminaWrapEl = document.getElementById('stamina-wrap') as HTMLDivElement;
 const staminaLabelEl = document.getElementById('stamina-label') as HTMLSpanElement;
 const staminaFillEl = document.getElementById('stamina-fill') as HTMLDivElement;
 const joyEl = document.getElementById('joy') as HTMLDivElement;
 const knobEl = document.getElementById('knob') as HTMLDivElement;
-const sprintBtn = document.getElementById('sprint-btn') as HTMLButtonElement;
-const sprintLabelEl = document.getElementById('sprint-label') as HTMLSpanElement;
 
 const actionsEl = document.getElementById('actions') as HTMLDivElement;
 const slapBtn = document.getElementById('slap-btn') as HTMLButtonElement;
@@ -477,7 +476,6 @@ function renderStaticText(): void {
   menuBtn.textContent = t.btnBackMenu;
 
   staminaLabelEl.textContent = t.staminaLabel;
-  sprintLabelEl.textContent = t.btnSprint;
 
   const slapLbl = slapBtn.querySelector('.act-label');
   const shootLbl = shootBtn.querySelector('.act-label');
@@ -884,25 +882,16 @@ skillBrakeBtn.addEventListener('click', (e) => {
   dispatchAction('feint');
 });
 
-// Touch Sprint Button
-let sprintPointerId: number | null = null;
-sprintBtn.addEventListener('pointerdown', (e) => {
-  sound.unlock();
-  sprintPointerId = e.pointerId;
-  sprintBtn.setPointerCapture(e.pointerId);
-  input.sprint = true;
-  sprintBtn.classList.add('active');
-  flushNetInput();
-});
-const releaseSprint = (e: PointerEvent) => {
-  if (sprintPointerId !== e.pointerId) return;
-  sprintPointerId = null;
-  input.sprint = false;
-  sprintBtn.classList.remove('active');
-  flushNetInput();
-};
-sprintBtn.addEventListener('pointerup', releaseSprint);
-sprintBtn.addEventListener('pointercancel', releaseSprint);
+// Ground Hold-Screen-to-Sprint pointer tracker (mobile & touch: hold anywhere on court while in Ground Mode!)
+const groundSprintPointers = new Set<number>();
+
+function clearGroundScreenSprint(): void {
+  if (groundSprintPointers.size > 0 || input.sprint) {
+    groundSprintPointers.clear();
+    input.sprint = false;
+    flushNetInput();
+  }
+}
 
 // Virtual Joystick
 let joyPointerId: number | null = null;
@@ -958,8 +947,24 @@ let lastTap: { t: number; x: number; y: number } | null = null;
 
 glCanvas.addEventListener('pointerdown', (e) => {
   sound.unlock();
+  if (engine.demo) return;
   const a = engine.airBall(localPlayerId);
-  if (!a || engine.demo) return;
+
+  // Ground Mode: holding anywhere on screen activates SPRINT (does NOT activate during Shoot or Hunt!)
+  if (!a) {
+    groundSprintPointers.add(e.pointerId);
+    input.sprint = true;
+    try {
+      glCanvas.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    flushNetInput();
+    return;
+  }
+
+  // Air Mode (Shoot / Hunt): steer ball & 2-finger boost/turbo
+  clearGroundScreenSprint();
 
   if (drag && drag.id !== e.pointerId) {
     if (a.kind === 'shot') {
@@ -1020,6 +1025,13 @@ glCanvas.addEventListener('pointermove', (e) => {
 });
 
 glCanvas.addEventListener('pointerup', (e) => {
+  if (groundSprintPointers.has(e.pointerId)) {
+    groundSprintPointers.delete(e.pointerId);
+    if (groundSprintPointers.size === 0) {
+      input.sprint = false;
+      flushNetInput();
+    }
+  }
   if (!drag || drag.id !== e.pointerId) return;
   const a = engine.airBall(localPlayerId);
   if (!drag.moved && performance.now() - drag.t < 260 && a?.kind === 'shot') {
@@ -1041,18 +1053,24 @@ glCanvas.addEventListener('pointerup', (e) => {
 });
 
 glCanvas.addEventListener('pointercancel', (e) => {
+  if (groundSprintPointers.has(e.pointerId)) {
+    groundSprintPointers.delete(e.pointerId);
+    if (groundSprintPointers.size === 0) {
+      input.sprint = false;
+      flushNetInput();
+    }
+  }
   if (drag?.id === e.pointerId) {
     drag = null;
     lastTap = null;
   }
 });
 
-// Keyboard Controls (with immediate WS input flush!)
+// Keyboard Controls (PC Sprint = Shift, with immediate WS input flush!)
 window.addEventListener('keydown', (e) => {
   if ((document.activeElement as HTMLElement)?.tagName === 'INPUT') return;
 
   input.keys[e.key] = true;
-  if (e.key === 'Shift') sprintBtn.classList.add('active');
   flushNetInput();
 
   if (engine.demo) {
@@ -1079,9 +1097,6 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   input.keys[e.key] = false;
-  if (e.key === 'Shift' && sprintPointerId === null) {
-    sprintBtn.classList.remove('active');
-  }
   flushNetInput();
 });
 
@@ -1116,7 +1131,12 @@ function playAudioForEvents(events: ReturnType<GameEngine['drainEvents']>): void
       case 'slap_whiff':
         if (isLocal) sound.playSlapWhiff();
         break;
+      case 'enraged_start':
+        sound.playEnraged();
+        break;
       case 'bonk_player':
+        sound.playSoftBump();
+        break;
       case 'bonk_ball':
         sound.playBonk(ev.intensity ?? 1);
         break;
@@ -1172,12 +1192,14 @@ function updateHud(): void {
   }
 
   if (!engine.demo && pLocal) {
+    if (localAir) clearGroundScreenSprint();
     leftControlsEl.style.visibility = localAir ? 'hidden' : 'visible';
     actionsEl.style.visibility = localAir ? 'hidden' : 'visible';
 
     const stamPct = Math.max(0, Math.min(100, (pLocal.stamina / TUNING.staminaMax) * 100));
     staminaFillEl.style.width = `${stamPct.toFixed(1)}%`;
     staminaFillEl.classList.toggle('exhausted', pLocal.staminaExhausted);
+    staminaWrapEl.classList.toggle('sprinting', pLocal.sprinting);
 
     const canS = engine.canShoot(localPlayerId);
     const canH = engine.canHunt(localPlayerId);
@@ -1191,14 +1213,21 @@ function updateHud(): void {
     huntBtn.classList.toggle('pulse-ready', canH);
     slapBtn.classList.toggle('pulse-ready', canSlapNow);
 
-    slapSubEl.textContent = pLocal.slapCooldown > 0.05 ? `${Math.ceil(pLocal.slapCooldown)}s` : 'Q';
+    if (pLocal.enragedTimer > 0) {
+      slapSubEl.textContent = '∞';
+    } else if (pLocal.slapCooldown > 0.05) {
+      slapSubEl.textContent = `${Math.ceil(pLocal.slapCooldown)}s`;
+    } else {
+      slapSubEl.textContent = 'Q';
+    }
 
     let hintText = '';
     if (engine.statusBannerTimer > 0 && engine.statusBanner) {
       hintText =
         (t as unknown as Record<string, string>)[engine.statusBanner] || engine.statusBanner;
     } else if (!localAir) {
-      if (pLocal.frozenTimer > 0) hintText = t.hintFrozen;
+      if (pLocal.stunTimer > 0) hintText = t.hintStunned;
+      else if (pLocal.frozenTimer > 0) hintText = t.hintFrozen;
       else if (canS) hintText = t.hintShootReady;
       else if (engine.heldBall(localPlayerId)) hintText = t.hintMoveOutside;
       else hintText = t.hintGetBall;
@@ -1232,6 +1261,15 @@ function updateHud(): void {
     const lightLeft = Math.max(pLocal.lightningTimer, localAir?.lightningTimer ?? 0);
     const haloLeft = Math.max(pLocal.haloTimer, localAir?.haloTimer ?? 0);
     const freezeLeft = Math.max(pLocal.frozenTimer, localAir?.frozenTimer ?? 0);
+
+    if (pLocal.enragedTimer > 0) {
+      activePills.push({
+        icon: '🤬',
+        name: t.enragedName,
+        color: '#ff3333',
+        pct: Math.min(100, (pLocal.enragedTimer / TUNING.enragedDuration) * 100),
+      });
+    }
 
     if (lightLeft > 0) {
       activePills.push({

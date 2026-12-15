@@ -76,10 +76,16 @@ export interface PlayerState {
   staminaExhausted: boolean;
   staminaRegenDelay: number;
 
-  // Slap ability (empty hand only, 10s cooldown)
+  // Slap ability (empty hand only, 10s cooldown; unlimited while enraged!)
   slapCooldown: number;
   slapAnimTimer: number;
   pickupLockTimer: number;
+  /** 1-second stun after getting hit by Giant Slap */
+  stunTimer: number;
+
+  // Enraged state (triggers after player's shots get hunted 3 times!)
+  huntedCount: number;
+  enragedTimer: number;
 
   // Funny "friendslop" physics state
   flopTimer: number;
@@ -145,6 +151,7 @@ export type GameEventType =
   | 'bonk_ball'
   | 'slap_hit'
   | 'slap_whiff'
+  | 'enraged_start'
   | 'powerup_pickup'
   | 'halo_zap'
   | 'halo_deflect'

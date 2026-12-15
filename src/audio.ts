@@ -110,13 +110,28 @@ export class SoundFX {
     this.vibrate('light');
   }
 
-  /** Comical cartoon BOING / BONK for friendslop player bumps & head bonks! */
+  /** Soft playful bump sound for non-disruptive player bumps */
+  playSoftBump(): void {
+    const pitch = 0.9 + Math.random() * 0.22;
+    this.tone(175 * pitch, 260 * pitch, 0.06, 0.055, 'sine');
+    this.tone(240 * pitch, 130 * pitch, 0.07, 0.04, 'triangle', 0.03);
+  }
+
+  /** Comical cartoon BOING / BONK for ball head-bonks! */
   playBonk(intensity = 1): void {
     const pitch = 0.88 + Math.random() * 0.26;
     this.tone(180 * pitch, 460 * pitch, 0.12, 0.11 * Math.min(1.2, intensity), 'sine');
     this.tone(440 * pitch, 140 * pitch, 0.18, 0.08 * Math.min(1.2, intensity), 'triangle', 0.05);
     this.tone(95 * pitch, 55 * pitch, 0.1, 0.09, 'square');
     this.vibrate('light');
+  }
+
+  /** Funny cartoon steam-whistle + rage horn when a player gets ENRAGED! */
+  playEnraged(): void {
+    this.tone(320, 980, 0.28, 0.11, 'sawtooth', 0);
+    this.tone(980, 1280, 0.22, 0.09, 'triangle', 0.18);
+    this.noise(0.32, 0.08, 3200, 0.08);
+    this.vibrate('heavy');
   }
 
   /** Hilarious friendslop WHIP-SMACK + BOING cartoon slap sound effect! */
