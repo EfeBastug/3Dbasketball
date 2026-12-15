@@ -58,9 +58,9 @@ export const TUNING = {
   enragedDuration: 10.0,
   enragedSpeedMult: 1.42,
 
-  // Ball flight speeds (Avla / Hunt buffed so hunting is a strong option!)
+  // Ball flight speeds (Avla / Hunt balanced at 1.20x with larger hitbox)
   shotBaseSpeed: 7.375,
-  huntSpeedMult: 1.38,
+  huntSpeedMult: 1.2,
   groundViewAirAccel: 1.2,
 
   // Ball radii (bigger Hunter hitbox!)

@@ -1276,9 +1276,13 @@ export class GameScene3D {
       this.tmpTargetPos.set(pLocal.x * 0.34, height, Math.max(58, pLocal.z + distBack));
       this.tmpTargetLook.set(pLocal.x * 0.2, 1.2, 23);
     } else if (mode === 'shot' && localAir) {
-      this.camera.fov = portrait ? 60 : 50;
-      this.tmpTargetPos.set(localAir.p.x, localAir.p.y + 15.5, localAir.p.z + 6.5);
-      this.tmpTargetLook.set(localAir.p.x, localAir.p.y - 0.5, localAir.p.z - 4.2);
+      // Zoomed-out wide Shot camera so incoming hunting balls from left/right are visible well in advance!
+      this.camera.fov = portrait ? 72 : 62;
+      const heightAbove = portrait ? 24.0 : 21.5;
+      const distBack = portrait ? 9.5 : 9.0;
+      const lookAhead = portrait ? 4.5 : 4.8;
+      this.tmpTargetPos.set(localAir.p.x, localAir.p.y + heightAbove, localAir.p.z + distBack);
+      this.tmpTargetLook.set(localAir.p.x, localAir.p.y - 0.5, localAir.p.z - lookAhead);
     } else if (mode === 'hunt' && localAir) {
       const spd = Math.hypot(localAir.v.x, localAir.v.z) || 1;
       const fx = localAir.v.x / spd;
